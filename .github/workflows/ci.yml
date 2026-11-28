@@ -73,7 +73,7 @@ jobs:
           persist-credentials: false
       # Published only on a branch: Dependabot moves the pin to the branch's newest commit.
       # The action runs Home Assistant's latest hassfest image either way.
-      - uses: home-assistant/actions/hassfest@86d4564712fa02543c808e3a693dd04f9d3f8361 # master
+      - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master
 
   hacs:
     runs-on: ubuntu-latest
