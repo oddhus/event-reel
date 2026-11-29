@@ -24,9 +24,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The oldest supported Home Assistant (hacs.json): keep it in step by hand.
+          # The oldest supported Home Assistant (hacs.json): keep it in step by hand. The
+          # harness pins Home Assistant exactly (0.13.363 is 2026.9.0).
           - home-assistant: oldest
-            harness: pytest-homeassistant-custom-component==0.13.367
+            harness: pytest-homeassistant-custom-component==0.13.363
           # The newest tested one, which Dependabot bumps when a new harness is out.
           - home-assistant: newest tested
             harness: -r .github/harness/requirements.txt
