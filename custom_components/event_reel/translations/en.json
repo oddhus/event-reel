@@ -68,7 +68,9 @@
             "snapshot_delay": "First snapshot delay",
             "snapshot_interval": "Pause between snapshots",
             "no_activity_cooldown": "Cooldown without activity",
-            "failed_analysis_cooldown": "Cooldown on failure"
+            "failed_analysis_cooldown": "Cooldown on failure",
+            "ai_task_entity": "AI Task",
+            "ai_key_frame": "Let AI choose the key frame"
           },
           "data_description": {
             "name": "The name the AI is told. Leave empty to use the camera's name.",
@@ -80,7 +82,9 @@
             "snapshot_delay": "Snapshots only. Defaults to 0 seconds.",
             "snapshot_interval": "Snapshots only. Defaults to 1 second.",
             "no_activity_cooldown": "Measured from the trigger. Leave blank for the usual limit of 10 seconds after a discarded event.",
-            "failed_analysis_cooldown": "Shortens the normal cooldown, measured from the trigger. Leave blank to use the normal cooldown."
+            "failed_analysis_cooldown": "Shortens the normal cooldown, measured from the trigger. Leave blank to use the normal cooldown.",
+            "ai_task_entity": "Leave blank to use the Event Reel default.",
+            "ai_key_frame": "For multiple frames, ask for the clearest one. Use the middle frame if the choice is missing or invalid."
           }
         },
         "reconfigure": {
@@ -96,7 +100,9 @@
             "snapshot_delay": "First snapshot delay",
             "snapshot_interval": "Pause between snapshots",
             "no_activity_cooldown": "Cooldown without activity",
-            "failed_analysis_cooldown": "Cooldown on failure"
+            "failed_analysis_cooldown": "Cooldown on failure",
+            "ai_task_entity": "AI Task",
+            "ai_key_frame": "Let AI choose the key frame"
           },
           "data_description": {
             "name": "The name the AI is told. Leave empty to use the camera's name.",
@@ -108,7 +114,9 @@
             "snapshot_delay": "Snapshots only. Defaults to 0 seconds.",
             "snapshot_interval": "Snapshots only. Defaults to 1 second.",
             "no_activity_cooldown": "Measured from the trigger. Leave blank for the usual limit of 10 seconds after a discarded event.",
-            "failed_analysis_cooldown": "Shortens the normal cooldown, measured from the trigger. Leave blank to use the normal cooldown."
+            "failed_analysis_cooldown": "Shortens the normal cooldown, measured from the trigger. Leave blank to use the normal cooldown.",
+            "ai_task_entity": "Leave blank to use the Event Reel default.",
+            "ai_key_frame": "For multiple frames, ask for the clearest one. Use the middle frame if the choice is missing or invalid."
           }
         }
       },

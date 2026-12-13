@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant
 
 from . import EventReelConfigEntry
 from .const import (
+    CONF_AI_KEY_FRAME,
     CONF_AI_TASK_ENTITY,
     CONF_CAMERA,
     CONF_COOLDOWN,
@@ -48,6 +49,8 @@ SAFE_OPTIONS = {
     CONF_RETRY_AI,
 }
 SAFE_CAMERA_DATA = {
+    CONF_AI_TASK_ENTITY,
+    CONF_AI_KEY_FRAME,
     CONF_CAMERA,
     CONF_NAME,
     CONF_TRIGGERS,
@@ -115,6 +118,7 @@ def _running(hass: HomeAssistant, data: EventReelData) -> dict[str, Any]:
             "waiting": analyzer.waiting,
             "queue_size": QUEUE_SIZE,
             "cooldowns": analyzer.cooldowns(),
+            "tasks_since_setup": analyzer.task_stats(),
             "ai_failures_in_a_row": analyzer.ai_failures,
         },
         "events": {

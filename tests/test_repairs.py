@@ -457,3 +457,40 @@ async def test_the_ai_task_choice_offers_only_tasks_that_take_pictures(
     # SUPPORT_ATTACHMENTS (2). The frontend lists an entity with any bit of a mask, so
     # requiring GENERATE_DATA (1) as well isn't possible here.
     assert entity_selector.config["filter"] == [{"domain": ["ai_task"], "supported_features": [2]}]
+
+
+async def test_camera_override_isolates_repairs_and_diagnostics(
+    hass: HomeAssistant, set_up: SetUp, fake_ai: FakeAI
+) -> None:
+    entry = await set_up(
+        options={"ai_task_entity": AI_ENTITY, "retry_ai": False},
+        cameras=[
+            camera_subentry(CAMERA, triggers=[TRIGGER], cooldown=0, ai_task_entity="ai_task.backup")
+        ],
+    )
+    for _ in range(3):
+        fake_ai.answer = HomeAssistantError("unavailable")
+        await _look(hass, entry)
+        fake_ai.answer = ANSWER
+        await hass.services.async_call(
+            DOMAIN,
+            "describe",
+            {"camera": "camera.other", "frames": 1},
+            blocking=True,
+            return_response=True,
+        )
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, "ai_failing_ai_task.backup")
+    assert issue is not None
+    assert issue.translation_placeholders["entity"] == "ai_task.backup"
+    assert _issue(hass) is None
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    stats = diag["analyzer"]["tasks_since_setup"]
+    assert stats["ai_task.backup"]["failed"] == 3
+    assert stats[AI_ENTITY]["jobs"] == 3
+    assert stats[AI_ENTITY]["failed"] == 0
+    assert stats[AI_ENTITY]["last_success"] is not None
+    await hass.services.async_call(
+        DOMAIN, "describe", {"camera": CAMERA, "frames": 1}, blocking=True, return_response=True
+    )
+    assert fake_ai.calls[-1]["entity_id"] == "ai_task.backup"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, "ai_failing_ai_task.backup") is None

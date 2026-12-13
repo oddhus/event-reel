@@ -17,6 +17,7 @@ from homeassistant.helpers import selector
 
 from ._schema import vol
 from .const import (
+    CONF_AI_KEY_FRAME,
     CONF_AI_TASK_ENTITY,
     CONF_CAMERA,
     CONF_COOLDOWN,
@@ -144,6 +145,8 @@ def _camera_schema() -> vol.Schema:
                 selector.EntitySelectorConfig(domain="camera")
             ),
             vol.Optional(CONF_NAME): TEXT,
+            vol.Optional(CONF_AI_TASK_ENTITY): AI_TASK_SELECTOR,
+            vol.Optional(CONF_AI_KEY_FRAME): selector.BooleanSelector(),
             vol.Optional(CONF_TRIGGERS): selector.EntitySelector(
                 selector.EntitySelectorConfig(
                     domain=["binary_sensor", "event", "input_boolean"], multiple=True

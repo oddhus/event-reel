@@ -109,12 +109,15 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async def describe(call: ServiceCall) -> ServiceResponse:
         data = _runtime(hass)
         camera = call.data["camera"]
+        source = next((s for s in data.sources if s.camera == camera), None)
         labels = list(call.data["labels"])
         job = Job(
             camera=camera,
             camera_name=_camera_name(hass, camera, call.data.get("name")),
             start=dt_util.utcnow(),
             source="service",
+            ai_task_entity=source.ai_task_entity if source else None,
+            ai_key_frame=source.ai_key_frame if source else False,
             frames=call.data["frames"],
             labels=labels,
             instructions=call.data.get("instructions"),

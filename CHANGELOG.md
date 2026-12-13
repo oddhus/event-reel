@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Select an AI Task per camera and optionally let it choose the clearest key frame.
+  Existing cameras keep the integration default and middle frame.
+- Diagnostics include per-task timing and outcomes. Repairs and retry suppression now
+  track each configured task separately.
+
 ## 0.2.0 - 2026-12-13
 
 - Adjust the first snapshot delay and interval per camera. Set optional cooldowns after

@@ -68,7 +68,9 @@
             "snapshot_delay": "Ventetid før første bilde",
             "snapshot_interval": "Pause mellom bilder",
             "no_activity_cooldown": "Sperretid uten aktivitet",
-            "failed_analysis_cooldown": "Sperretid ved feil"
+            "failed_analysis_cooldown": "Sperretid ved feil",
+            "ai_task_entity": "AI-oppgave",
+            "ai_key_frame": "La AI velge nøkkelbilde"
           },
           "data_description": {
             "name": "Navnet AI-en får. La stå tomt for å bruke kameraets navn.",
@@ -80,7 +82,9 @@
             "snapshot_delay": "Kun øyeblikksbilder. Standard er 0 sekunder.",
             "snapshot_interval": "Kun øyeblikksbilder. Standard er 1 sekund.",
             "no_activity_cooldown": "Fra utløsing. Tomt felt beholder standarden på inntil 10 sekunder etter at en hendelse ble forkastet.",
-            "failed_analysis_cooldown": "Kan forkorte vanlig sperretid. Regnes fra utløsing. La stå tomt for vanlig sperretid."
+            "failed_analysis_cooldown": "Kan forkorte vanlig sperretid. Regnes fra utløsing. La stå tomt for vanlig sperretid.",
+            "ai_task_entity": "La stå tomt for å bruke standardvalget i Event Reel.",
+            "ai_key_frame": "Velg det tydeligste bildet når det finnes flere. Det midterste brukes hvis valget mangler eller er ugyldig."
           }
         },
         "reconfigure": {
@@ -96,7 +100,9 @@
             "snapshot_delay": "Ventetid før første bilde",
             "snapshot_interval": "Pause mellom bilder",
             "no_activity_cooldown": "Sperretid uten aktivitet",
-            "failed_analysis_cooldown": "Sperretid ved feil"
+            "failed_analysis_cooldown": "Sperretid ved feil",
+            "ai_task_entity": "AI-oppgave",
+            "ai_key_frame": "La AI velge nøkkelbilde"
           },
           "data_description": {
             "name": "Navnet AI-en får. La stå tomt for å bruke kameraets navn.",
@@ -108,7 +114,9 @@
             "snapshot_delay": "Kun øyeblikksbilder. Standard er 0 sekunder.",
             "snapshot_interval": "Kun øyeblikksbilder. Standard er 1 sekund.",
             "no_activity_cooldown": "Fra utløsing. Tomt felt beholder standarden på inntil 10 sekunder etter at en hendelse ble forkastet.",
-            "failed_analysis_cooldown": "Kan forkorte vanlig sperretid. Regnes fra utløsing. La stå tomt for vanlig sperretid."
+            "failed_analysis_cooldown": "Kan forkorte vanlig sperretid. Regnes fra utløsing. La stå tomt for vanlig sperretid.",
+            "ai_task_entity": "La stå tomt for å bruke standardvalget i Event Reel.",
+            "ai_key_frame": "Velg det tydeligste bildet når det finnes flere. Det midterste brukes hvis valget mangler eller er ugyldig."
           }
         }
       },

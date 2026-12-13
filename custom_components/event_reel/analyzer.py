@@ -37,7 +37,7 @@ from .const import (
     QUEUE_SIZE,
 )
 from .frames import frame_from_image, frames_from_camera, frames_from_video
-from .prompt import STRUCTURE, Answer, build_instructions, category_for, parse_answer
+from .prompt import Answer, answer_structure, build_instructions, category_for, parse_answer
 from .store import EventStore, ReelEvent
 
 _LOGGER = logging.getLogger(__name__)
@@ -153,6 +153,8 @@ class Job:
     start: datetime
     source: str
     frames: int
+    ai_task_entity: str | None = None
+    ai_key_frame: bool = False
     labels: list[str] = field(default_factory=list)
     instructions: str | None = None
     # Where the frames come from: a video, an image, or snapshots of `camera`.
@@ -188,6 +190,19 @@ class Settings:
     retry_ai: bool = True
 
 
+@dataclass(slots=True)
+class TaskStats:
+    """Completed AI jobs since setup. Do not retain frames, prompts or answers."""
+
+    jobs: int = 0
+    retries: int = 0
+    failures: int = 0
+    consecutive: int = 0
+    discarded: int = 0
+    elapsed: float = 0
+    last_success: str | None = None
+
+
 class Analyzer:
     """Runs jobs one at a time, so a local model is never asked twice at once."""
 
@@ -202,8 +217,7 @@ class Analyzer:
         # event's id and whether the AI saw nothing at it.
         self._recent_job: dict[str, Job] = {}
         self._recent_event: dict[str, tuple[str, bool, float]] = {}
-        # Failed answers in a row.
-        self._ai_failures = 0
+        self._stats: dict[str | None, TaskStats] = {}
 
     @callback
     def async_start(self) -> None:
@@ -216,7 +230,8 @@ class Analyzer:
                 await self._worker
         # A reload may well be the fix, such as another AI Task; the count starts over. After
         # the worker, so a last failure while it stops can't raise the issue again.
-        ir.async_delete_issue(self.hass, DOMAIN, ISSUE_AI_FAILING)
+        for entity in self._stats:
+            ir.async_delete_issue(self.hass, DOMAIN, self._issue_id(entity))
         waiting: list[Job] = []
         while not self._queue.empty():
             job = self._queue.get_nowait()
@@ -272,7 +287,27 @@ class Analyzer:
     @property
     def ai_failures(self) -> int:
         """How many jobs in a row the AI gave no answer for."""
-        return self._ai_failures
+        return max((stats.consecutive for stats in self._stats.values()), default=0)
+
+    def _issue_id(self, entity: str | None) -> str:
+        if entity == self.settings.ai_task_entity:
+            return ISSUE_AI_FAILING
+        return f"{ISSUE_AI_FAILING}_{entity}"
+
+    def task_stats(self) -> dict[str, dict[str, Any]]:
+        """One entry per AI Task. Duration includes retry waits, excluding camera capture."""
+        return {
+            entity or "preferred": {
+                "jobs": s.jobs,
+                "retries": s.retries,
+                "failed": s.failures,
+                "consecutive_failures": s.consecutive,
+                "discarded": s.discarded,
+                "mean_seconds": round(s.elapsed / s.jobs, 2) if s.jobs else None,
+                "last_success": s.last_success,
+            }
+            for entity, s in self._stats.items()
+        }
 
     @property
     def waiting(self) -> int:
@@ -365,7 +400,16 @@ class Analyzer:
             except FRAME_ERRORS as err:
                 _LOGGER.warning("No frames for %s: %s", job.camera_name, err)
 
-            answer = await self._describe(job, frames, workdir) if frames else None
+            answer = None
+            entity = job.ai_task_entity or self.settings.ai_task_entity
+            if frames:
+                stats = self._stats.setdefault(entity, TaskStats())
+                started = time.monotonic()
+                answer = await self._describe(job, frames, workdir, entity, stats)
+                stats.jobs += 1
+                stats.elapsed += time.monotonic() - started
+                if answer is not None:
+                    stats.last_success = dt_util.utcnow().isoformat()
 
             if (
                 answer is not None
@@ -374,6 +418,7 @@ class Analyzer:
                 and not self.settings.keep_no_activity
             ):
                 _LOGGER.debug("No event for %s: the AI saw nothing", job.camera_name)
+                self._stats[entity].discarded += 1
                 self._end_cooldown(job)
                 return None
             return await self._make_event(job, frames, answer)
@@ -407,7 +452,9 @@ class Analyzer:
             else:
                 self._cooldown_until.pop(camera, None)
 
-    async def _describe(self, job: Job, frames: list[Path], workdir: Path) -> Answer | None:
+    async def _describe(
+        self, job: Job, frames: list[Path], workdir: Path, entity: str | None, stats: TaskStats
+    ) -> Answer | None:
         """The AI's answer, asking once more after an error. None when it gave none.
 
         An error is often passing: a local model that is restarting or still loading. A
@@ -418,10 +465,12 @@ class Analyzer:
         towards the Repairs issue, however often it was asked; an answer clears the issue.
         """
         for attempt in range(1, AI_ATTEMPTS + 1):
+            if attempt > 1:
+                stats.retries += 1
             started = time.monotonic()
             try:
                 async with asyncio.timeout(AI_TIMEOUT) as deadline:
-                    data = await self._ask(job, frames, workdir)
+                    data = await self._ask(job, frames, workdir, entity)
                 _LOGGER.debug(
                     "Answer for %s %s from %s frames: %s",
                     job.camera_name,
@@ -435,7 +484,7 @@ class Analyzer:
                     _LOGGER.warning(
                         "The AI took more than %s s to describe %s", AI_TIMEOUT, job.camera_name
                     )
-                    self._ai_failed(None)
+                    self._ai_failed(entity, stats, None)
                     return None
                 # The AI integration's own time limit, such as an HTTP timeout: an error
                 # like any other.
@@ -444,17 +493,21 @@ class Analyzer:
                 _LOGGER.warning(
                     "The AI Task rejected the request to describe %s: %s", job.camera_name, err
                 )
-                self._ai_failed(str(err) or type(err).__name__)
+                self._ai_failed(entity, stats, str(err) or type(err).__name__)
                 return None
             except HomeAssistantError as err:
                 error = str(err) or type(err).__name__
             except Exception as err:  # an AI integration's own bug is a failed answer too
                 _LOGGER.exception("The AI couldn't describe %s", job.camera_name)
-                self._ai_failed(f"{type(err).__name__}: {err}" if str(err) else type(err).__name__)
+                self._ai_failed(
+                    entity,
+                    stats,
+                    f"{type(err).__name__}: {err}" if str(err) else type(err).__name__,
+                )
                 return None
             else:
-                self._ai_failures = 0
-                ir.async_delete_issue(self.hass, DOMAIN, ISSUE_AI_FAILING)
+                stats.consecutive = 0
+                ir.async_delete_issue(self.hass, DOMAIN, self._issue_id(entity))
                 return answer
             took = time.monotonic() - started
             # Once the repair is up, the AI Task is broken rather than busy: asking twice
@@ -463,7 +516,7 @@ class Analyzer:
                 not self.settings.retry_ai
                 or attempt == AI_ATTEMPTS
                 or took > AI_RETRY_WITHIN
-                or self._ai_failures >= AI_FAILURES_FOR_ISSUE
+                or stats.consecutive >= AI_FAILURES_FOR_ISSUE
             ):
                 _LOGGER.warning(
                     "The AI couldn't describe %s (try %s, after %.0f s): %s",
@@ -472,7 +525,7 @@ class Analyzer:
                     took,
                     error,
                 )
-                self._ai_failed(error)
+                self._ai_failed(entity, stats, error)
                 return None
             _LOGGER.info(
                 "The AI couldn't describe %s (%s); asking again in %s s",
@@ -484,16 +537,16 @@ class Analyzer:
         return None  # not reached
 
     @callback
-    def _ai_failed(self, error: str | None) -> None:
+    def _ai_failed(self, entity: str | None, stats: TaskStats, error: str | None) -> None:
         """Count a failed answer, and say so in Repairs once they keep failing.
 
         `error` is None when the AI didn't answer in time.
         """
-        self._ai_failures += 1
-        if self._ai_failures < AI_FAILURES_FOR_ISSUE:
+        stats.failures += 1
+        stats.consecutive += 1
+        if stats.consecutive < AI_FAILURES_FOR_ISSUE:
             return
-        entity = self.settings.ai_task_entity
-        placeholders = {"count": str(self._ai_failures)}
+        placeholders = {"count": str(stats.consecutive)}
         if entity:
             placeholders["entity"] = entity
         if error is None:
@@ -505,7 +558,7 @@ class Analyzer:
         ir.async_create_issue(
             self.hass,
             DOMAIN,
-            ISSUE_AI_FAILING,
+            self._issue_id(entity),
             is_fixable=False,
             severity=ir.IssueSeverity.ERROR,
             translation_key=key if entity else f"{key}_preferred",
@@ -609,7 +662,7 @@ class Analyzer:
                 host = f"[{host}]"
         return f"{'https' if api.use_ssl else 'http'}://{host}:{api.port}"
 
-    async def _ask(self, job: Job, frames: list[Path], workdir: Path) -> Any:
+    async def _ask(self, job: Job, frames: list[Path], workdir: Path, entity: str | None) -> Any:
         extra = [t for t in (self.settings.instructions, job.instructions) if t]
         work_rel = workdir.relative_to(self.store.media.root).as_posix()
         data: dict[str, Any] = {
@@ -620,8 +673,9 @@ class Analyzer:
                 language=self.settings.language,
                 labels=job.labels,
                 extra=extra,
+                pick_frame=job.ai_key_frame,
             ),
-            "structure": STRUCTURE,
+            "structure": answer_structure(len(frames), job.ai_key_frame),
             "attachments": [
                 {
                     "media_content_id": self.store.media.media_id(f"{work_rel}/{frame.name}"),
@@ -630,8 +684,8 @@ class Analyzer:
                 for frame in frames
             ],
         }
-        if self.settings.ai_task_entity:
-            data["entity_id"] = self.settings.ai_task_entity
+        if entity:
+            data["entity_id"] = entity
         response = await self.hass.services.async_call(
             "ai_task", "generate_data", data, blocking=True, return_response=True
         )
@@ -640,10 +694,13 @@ class Analyzer:
     async def _make_event(self, job: Job, frames: list[Path], answer: Answer | None) -> ReelEvent:
         event_id = uuid.uuid4().hex
         key_frame = None
+        choice = answer.best_frame if answer and job.ai_key_frame else None
+        if choice is not None and (len(frames) < 2 or not 1 <= choice <= len(frames)):
+            choice = None
         if frames and job.store:
             try:
                 key_frame = await self.store.async_keep_frame(
-                    frames[len(frames) // 2], event_id, job.start
+                    frames[choice - 1 if choice else len(frames) // 2], event_id, job.start
                 )
             except OSError as err:
                 _LOGGER.warning("Couldn't keep a key frame for %s: %s", job.camera_name, err)
@@ -665,6 +722,9 @@ class Analyzer:
             "source": job.source,
             "analysis": self._analysis(job, answer),
         }
+        if key_frame and choice:
+            event["key_frame_number"] = choice
+            event["frame_count"] = len(frames)
         if job.nest:
             event["nest"] = dict(job.nest)
         if job.trigger:

@@ -23,7 +23,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 
 from custom_components.event_reel.analyzer import MediaNotReady
 from custom_components.event_reel.const import EVENT_EVENT_REEL
-from custom_components.event_reel.prompt import STRUCTURE
+from custom_components.event_reel.prompt import STRUCTURE, answer_structure
 
 from .conftest import FakeAI, FakeFFmpeg, SetUp, camera_subentry, wait_until
 
@@ -1233,8 +1233,9 @@ async def test_nest_clip_that_is_late_is_fetched_again(
     assert event["analysis"] == "ok"
 
 
+@pytest.mark.parametrize("pick", [False, True])
 async def test_structure_passes_the_ai_task_service_schema(
-    hass: HomeAssistant, set_up: SetUp
+    hass: HomeAssistant, set_up: SetUp, pick: bool
 ) -> None:
     """HA's own validator accepts what we send; only the missing entity fails."""
     await set_up(replace_ai=False)
@@ -1246,7 +1247,7 @@ async def test_structure_passes_the_ai_task_service_schema(
                 "task_name": "test",
                 "entity_id": "ai_task.missing",
                 "instructions": "Describe.",
-                "structure": STRUCTURE,
+                "structure": answer_structure(3, pick),
             },
             blocking=True,
             return_response=True,
@@ -1289,3 +1290,51 @@ async def test_snapshot_timing(
         await _events(hass, entry)
     assert [call.args[0] for call in sleep.await_args_list] == [0.4, 1.5, 1.5]
     assert snapshot.await_count == 3
+
+
+@pytest.mark.parametrize(
+    ("pick", "choice", "expected"),
+    [
+        (True, "1", b"jpeg:first"),
+        (True, 3, b"jpeg:last"),
+        (True, None, b"jpeg:middle"),
+        (True, 4, b"jpeg:middle"),
+        (True, True, b"jpeg:middle"),
+        (False, 1, b"jpeg:middle"),
+    ],
+)
+async def test_ai_key_frame(
+    hass: HomeAssistant,
+    set_up: SetUp,
+    fake_ai: FakeAI,
+    snapshot: AsyncMock,
+    pick: bool,
+    choice: Any,
+    expected: bytes,
+) -> None:
+    entry = await set_up(
+        options={"ai_task_entity": "ai_task.default"},
+        cameras=[
+            camera_subentry(
+                CAMERA, triggers=[TRIGGER], ai_task_entity="ai_task.local", ai_key_frame=pick
+            )
+        ],
+    )
+    snapshot.side_effect = [
+        Image("image/jpeg", content) for content in (b"first", b"middle", b"last")
+    ]
+    fake_ai.answer = {"activity": True, "title": "Visitor", "best_frame": choice}
+    await _trigger(hass)
+    (event,) = await _events(hass, entry)
+    assert await _file(hass, event["key_frame"]) == expected
+    (call,) = fake_ai.calls
+    assert call["entity_id"] == "ai_task.local"
+    if pick:
+        assert call["structure"]["best_frame"]["selector"]["select"]["options"] == ["1", "2", "3"]
+    else:
+        assert "best_frame" not in call["structure"]
+    if expected == b"jpeg:middle":
+        assert "key_frame_number" not in event
+    else:
+        assert event["key_frame_number"] == (1 if expected == b"jpeg:first" else 3)
+        assert event["frame_count"] == 3

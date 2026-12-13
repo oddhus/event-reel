@@ -64,6 +64,8 @@ The card works without this integration. Install it when you want AI description
 | Triggers | | Binary sensors or event entities that start a description. A doorbell's event entity (device class `doorbell`, as from Ring or UniFi Protect) is a ring. Not needed for Nest cameras. |
 | Nest events | person, doorbell ring | For Nest cameras: which events to describe. |
 | Frames | 3 | How many frames the AI sees. |
+| AI Task | Event Reel default | Use a different image-capable AI Task for this camera. |
+| Let AI choose the key frame | off | For multiple frames, ask the model which one shows the subject most clearly. |
 | First snapshot delay | 0 s | Wait 0–30 seconds before the first snapshot. |
 | Pause between snapshots | 1 s | Wait 0.1–30 seconds between snapshots. Nest clip sampling stays the same. |
 | Cooldown without activity | automatic | Set a shorter cooldown when the AI sees nothing, including when the event is kept. |
@@ -75,6 +77,15 @@ The two optional cooldowns count from the original trigger and take effect once 
 is known. Zero allows another trigger immediately after that outcome. Neither setting extends
 the normal cooldown. A doorbell ring keeps the normal cooldown. Leave both fields empty to
 retain automatic handling, including the 10-second limit after a discarded event.
+
+The camera's AI Task and key frame choice also apply to `event_reel.describe` when the
+camera matches a configured camera. An empty camera override uses the integration's AI
+Task, which can itself use Home Assistant's preferred task. If an override fails, frames
+stay with that task. They are never forwarded to a different model as a fallback.
+
+Frame selection adds one field to the existing AI request. It makes no extra AI call.
+Single images keep the original request format. If a choice is missing or out of range,
+Event Reel saves the middle frame as usual.
 
 How the frames are taken:
 
@@ -134,14 +145,23 @@ What can help:
 
 When the AI Task answers with an error (also after it was asked again), or doesn't answer
 within three minutes, the event gets no description and `analysis: failed`. After three
-such events in a row, a repair under Settings → Repairs says so, with the AI Task (or that
+such events in a row for the same AI Task, a repair under Settings → Repairs says so, with the AI Task (or that
 it's the preferred one) and the last error. An event that got no frames, say from a camera
 that is offline, isn't asked about and doesn't count either way. The repair goes away when
-the AI answers again, and when Event Reel is reloaded or removed or Home Assistant
+that task answers again, and when Event Reel is reloaded or removed or Home Assistant
 restarts; after that, it takes three new failures to raise it again. The AI Task list in
 Event Reel's options shows only the AI Tasks that accept pictures. The text of the error
 comes from the AI integration; Event Reel removes what looks like a password, key or token
 from it, but can't know every secret.
+
+## Analysis statistics
+
+The diagnostics download includes `analyzer.tasks_since_setup`, grouped by AI Task.
+It counts completed AI jobs, retries, failures and discarded empty results. It also
+reports consecutive failures, the last successful response in UTC and mean processing
+time in seconds, including retry waits and excluding capture and queue time. Jobs with no
+frames never reach the AI and are excluded. Statistics reset on reload or restart.
+The preferred task appears under `preferred`.
 
 ## Reporting a problem
 
@@ -313,6 +333,8 @@ actions:
   The description then says what the clip showed.
 - `key_frame`: a media source id. Key frames are stored in your media folder under
   `event_reel/`. For `add_event`, whatever `image` was given.
+- `key_frame_number` (one-based) and `frame_count` appear only when a valid AI choice
+  was saved. Older events and fallback frames omit both fields.
 - `nest`: for Nest events. `video` is `false` for cameras that send only a picture.
 
 The card reads events through the websocket commands `event_reel/events/list`

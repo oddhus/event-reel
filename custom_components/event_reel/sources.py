@@ -16,6 +16,8 @@ from homeassistant.util import dt as dt_util
 
 from .analyzer import Analyzer, Job
 from .const import (
+    CONF_AI_KEY_FRAME,
+    CONF_AI_TASK_ENTITY,
     CONF_CAMERA,
     CONF_COOLDOWN,
     CONF_FAILED_ANALYSIS_COOLDOWN,
@@ -83,6 +85,8 @@ class CameraSource:
         self.name: str = data.get(CONF_NAME) or self._friendly_name()
         self.triggers: list[str] = list(data.get(CONF_TRIGGERS) or [])
         self.nest_events: list[str] = list(data.get(CONF_NEST_EVENTS, DEFAULT_NEST_EVENTS))
+        self.ai_task_entity: str | None = data.get(CONF_AI_TASK_ENTITY) or None
+        self.ai_key_frame = bool(data.get(CONF_AI_KEY_FRAME, False))
         self.snapshot_delay = data.get(CONF_SNAPSHOT_DELAY, 0)
         self.snapshot_interval = data.get(CONF_SNAPSHOT_INTERVAL)
         self.no_activity_cooldown = data.get(CONF_NO_ACTIVITY_COOLDOWN)
@@ -124,6 +128,8 @@ class CameraSource:
             camera=self.camera,
             camera_name=self.name,
             frames=self.frames,
+            ai_task_entity=self.ai_task_entity,
+            ai_key_frame=self.ai_key_frame,
             snapshot_delay=self.snapshot_delay,
             snapshot_interval=self.snapshot_interval,
             no_activity_cooldown=self.no_activity_cooldown,

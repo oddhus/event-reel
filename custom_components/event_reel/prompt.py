@@ -52,6 +52,21 @@ STRUCTURE: dict[str, Any] = {
     },
 }
 
+
+def answer_structure(frame_count: int, pick_frame: bool) -> dict[str, Any]:
+    """Keep the original schema for single images and cameras without frame selection."""
+    if not pick_frame or frame_count < 2:
+        return STRUCTURE
+    return {
+        **STRUCTURE,
+        "best_frame": {
+            "description": "Number of the frame showing the subject most clearly, starting at 1.",
+            "required": True,
+            "selector": {"select": {"options": [str(i) for i in range(1, frame_count + 1)]}},
+        },
+    }
+
+
 DETECTOR_HINTS = {
     "person": "A detector reported a person.",
     "vehicle": "A detector reported a vehicle.",
@@ -85,6 +100,7 @@ def build_instructions(
     language: str,
     labels: list[str],
     extra: list[str],
+    pick_frame: bool = False,
 ) -> str:
     """The instructions for one analysis."""
     frames = "one frame" if frame_count == 1 else f"{frame_count} frames, in time order,"
@@ -105,6 +121,11 @@ def build_instructions(
         "Don't say that something was detected or recorded. Don't mention images, frames "
         "or clips. Don't identify anyone. Ignore the background and fixed objects.",
         f"Write the title and the description in {language_name(language)}.",
+        *(
+            [f"- best_frame: choose the clearest subject view (1 to {frame_count}, in order)."]
+            if pick_frame and frame_count > 1
+            else []
+        ),
         *[text.strip() for text in extra if text and text.strip()],
     ]
     return "\n".join(lines)
@@ -126,6 +147,7 @@ class Answer:
     subject: str | None
     title: str
     description: str | None
+    best_frame: int | None = None
 
 
 def _text(value: Any) -> str:
@@ -146,11 +168,15 @@ def parse_answer(data: Any) -> Answer:
     if subject not in SUBJECTS:
         subject = None
     description = _text(data.get("description"))
+    frame = _text(data.get("best_frame"))
     return Answer(
         activity=activity,
         subject=subject,
         title=_text(data.get("title")),
         description=description or None,
+        best_frame=int(frame)
+        if len(frame) <= 2 and frame.isascii() and frame.isdecimal()
+        else None,
     )
 
 
