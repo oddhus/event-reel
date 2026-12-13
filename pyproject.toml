@@ -1,6 +1,6 @@
 [project]
 name = "event-reel"
-version = "0.2.0"
+version = "0.3.0"
 description = "Home Assistant integration: AI descriptions of camera events for the Event Reel card"
 requires-python = ">=3.13"
 license = "MIT"

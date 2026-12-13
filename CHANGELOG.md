@@ -2,10 +2,13 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-13
+
 - Select an AI Task per camera and optionally let it choose the clearest key frame.
   Existing cameras keep the integration default and middle frame.
 - Diagnostics include per-task timing and outcomes. Repairs and retry suppression now
   track each configured task separately.
+- Empty AI replies count as failures and no longer clear repair warnings.
 
 ## 0.2.0 - 2026-12-13
 

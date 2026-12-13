@@ -48,6 +48,28 @@ def _issue(hass: HomeAssistant) -> ir.IssueEntry | None:
     return ir.async_get(hass).async_get_issue(DOMAIN, "ai_failing")
 
 
+async def test_empty_replies_do_not_clear_failures(
+    hass: HomeAssistant, set_up: SetUp, fake_ai: FakeAI
+) -> None:
+    entry = await set_up(
+        options={"ai_task_entity": AI_ENTITY, "retry_ai": False},
+        cameras=[camera_subentry(CAMERA, triggers=[TRIGGER], cooldown=0)],
+    )
+    for reply in (None, {}, "   ", {"best_frame": "2"}):
+        fake_ai.answer = reply
+        await _look(hass, entry)
+    stats = entry.runtime_data.analyzer.task_stats()[AI_ENTITY]
+    assert stats["failed"] == stats["consecutive_failures"] == 4
+    assert stats["last_success"] is None
+    assert _issue(hass) is not None
+    assert [e["analysis"] for e in entry.runtime_data.store.all()] == ["failed"] * 4
+
+    fake_ai.answer = {"activity": False}
+    await _look(hass, entry)
+    assert _issue(hass) is None
+    assert entry.runtime_data.analyzer.task_stats()[AI_ENTITY]["last_success"] is not None
+
+
 async def test_three_failures_in_a_row_raise_an_issue_and_an_answer_clears_it(
     hass: HomeAssistant, set_up: SetUp, fake_ai: FakeAI
 ) -> None:

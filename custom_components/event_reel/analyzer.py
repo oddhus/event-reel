@@ -479,6 +479,13 @@ class Analyzer:
                     data,
                 )
                 answer = parse_answer(data)
+                if (
+                    answer.activity is None
+                    and not answer.subject
+                    and not answer.title
+                    and not answer.description
+                ):
+                    raise HomeAssistantError("AI Task returned an empty answer")
             except TimeoutError as err:
                 if deadline.expired():
                     _LOGGER.warning(
