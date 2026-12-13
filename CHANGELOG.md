@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-13
+
 - Adjust the first snapshot delay and interval per camera. Set optional cooldowns after
   no activity or a failed analysis. Existing cameras keep their previous behavior.
 - AI retries can now be switched off. The existing retry safeguards still apply.
