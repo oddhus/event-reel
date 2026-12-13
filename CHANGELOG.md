@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Adjust the first snapshot delay and interval per camera. Set optional cooldowns after
+  no activity or a failed analysis. Existing cameras keep their previous behavior.
+- AI retries can now be switched off. The existing retry safeguards still apply.
+
 ## 0.1.2 - 2026-11-14
 
 - A trigger for a vehicle, an animal or a package is labelled `vehicle`, `animal` or

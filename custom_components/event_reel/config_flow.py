@@ -20,13 +20,18 @@ from .const import (
     CONF_AI_TASK_ENTITY,
     CONF_CAMERA,
     CONF_COOLDOWN,
+    CONF_FAILED_ANALYSIS_COOLDOWN,
     CONF_FRAMES,
     CONF_INSTRUCTIONS,
     CONF_KEEP_NO_ACTIVITY,
     CONF_LANGUAGE,
     CONF_NAME,
     CONF_NEST_EVENTS,
+    CONF_NO_ACTIVITY_COOLDOWN,
     CONF_RETENTION_DAYS,
+    CONF_RETRY_AI,
+    CONF_SNAPSHOT_DELAY,
+    CONF_SNAPSHOT_INTERVAL,
     CONF_TRIGGERS,
     DEFAULT_COOLDOWN,
     DEFAULT_FRAMES,
@@ -69,6 +74,7 @@ def _options_schema(language: str) -> vol.Schema:
                 )
             ),
             vol.Optional(CONF_INSTRUCTIONS): MULTILINE,
+            vol.Required(CONF_RETRY_AI, default=True): selector.BooleanSelector(),
             vol.Required(CONF_KEEP_NO_ACTIVITY, default=False): selector.BooleanSelector(),
         }
     )
@@ -119,6 +125,18 @@ class EventReelOptionsFlow(OptionsFlow):
         return self.async_show_form(step_id="init", data_schema=schema)
 
 
+def _seconds(maximum: int, step: float = 1, minimum: float = 0) -> selector.NumberSelector:
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=minimum,
+            max=maximum,
+            step=step,
+            mode=selector.NumberSelectorMode.BOX,
+            unit_of_measurement="s",
+        )
+    )
+
+
 def _camera_schema() -> vol.Schema:
     return vol.Schema(
         {
@@ -141,15 +159,11 @@ def _camera_schema() -> vol.Schema:
             vol.Required(CONF_FRAMES, default=DEFAULT_FRAMES): selector.NumberSelector(
                 selector.NumberSelectorConfig(min=1, max=MAX_FRAMES, step=1)
             ),
-            vol.Required(CONF_COOLDOWN, default=DEFAULT_COOLDOWN): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=0,
-                    max=3600,
-                    step=5,
-                    mode=selector.NumberSelectorMode.BOX,
-                    unit_of_measurement="s",
-                )
-            ),
+            vol.Required(CONF_COOLDOWN, default=DEFAULT_COOLDOWN): _seconds(3600, 5),
+            vol.Optional(CONF_NO_ACTIVITY_COOLDOWN): _seconds(3600),
+            vol.Optional(CONF_FAILED_ANALYSIS_COOLDOWN): _seconds(3600),
+            vol.Optional(CONF_SNAPSHOT_DELAY): _seconds(30, 0.1),
+            vol.Optional(CONF_SNAPSHOT_INTERVAL): _seconds(30, 0.1, 0.1),
             vol.Optional(CONF_INSTRUCTIONS): MULTILINE,
         }
     )

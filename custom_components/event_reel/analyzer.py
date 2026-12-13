@@ -159,6 +159,11 @@ class Job:
     video: str | None = None
     image: str | None = None
     snapshot: bool = False
+    snapshot_delay: float = 0
+    snapshot_interval: float | None = None
+    no_activity_cooldown: float | None = None
+    failed_analysis_cooldown: float | None = None
+    submitted_at: float = 0
     nest: dict[str, Any] | None = None
     trigger: str | None = None
     # Keep the event even when the AI sees nothing (a doorbell ring is worth showing).
@@ -180,6 +185,7 @@ class Settings:
     language: str
     instructions: str | None
     keep_no_activity: bool
+    retry_ai: bool = True
 
 
 class Analyzer:
@@ -195,7 +201,7 @@ class Analyzer:
         # Per camera: the job of the current cooldown until it makes an event, then that
         # event's id and whether the AI saw nothing at it.
         self._recent_job: dict[str, Job] = {}
-        self._recent_event: dict[str, tuple[str, bool]] = {}
+        self._recent_event: dict[str, tuple[str, bool, float]] = {}
         # Failed answers in a row.
         self._ai_failures = 0
 
@@ -243,6 +249,7 @@ class Analyzer:
         if not self._enqueue(job):
             return False
         if key and cooldown:
+            job.submitted_at = now
             self._cooldown_until[key] = now + cooldown
             self._recent_job[key] = job
             self._recent_event.pop(key, None)
@@ -305,7 +312,7 @@ class Analyzer:
             return
         recent = self._recent_event.get(camera)
         if recent is not None:
-            event_id, nothing_seen = recent
+            event_id, nothing_seen, original_deadline = recent
             event = self.store.get(event_id)
             if event is not None and "chime" not in event["labels"]:
                 changes: dict[str, Any] = {
@@ -315,6 +322,7 @@ class Analyzer:
                 if nothing_seen:
                     # As at any ring the AI saw nobody at, the ring is the event (_make_event).
                     changes["title"] = ""
+                self._cooldown_until[camera] = original_deadline
                 self.store.async_update(event_id, changes)
             return
         # The moment's look ended without an event: it crashed, or it found nothing and this is
@@ -388,7 +396,12 @@ class Analyzer:
         if camera and self._recent_job.get(camera) is job:
             del self._recent_job[camera]
             now = time.monotonic()
-            until = min(self._cooldown_until.get(camera, 0), now + EMPTY_LOOK_COOLDOWN)
+            limit = (
+                now + EMPTY_LOOK_COOLDOWN
+                if job.no_activity_cooldown is None
+                else job.submitted_at + job.no_activity_cooldown
+            )
+            until = min(self._cooldown_until.get(camera, 0), limit)
             if until > now:
                 self._cooldown_until[camera] = until
             else:
@@ -447,7 +460,8 @@ class Analyzer:
             # Once the repair is up, the AI Task is broken rather than busy: asking twice
             # would only hold up the other cameras.
             if (
-                attempt == AI_ATTEMPTS
+                not self.settings.retry_ai
+                or attempt == AI_ATTEMPTS
                 or took > AI_RETRY_WITHIN
                 or self._ai_failures >= AI_FAILURES_FOR_ISSUE
             ):
@@ -502,7 +516,15 @@ class Analyzer:
         assert job.camera
         await self.hass.async_add_executor_job(lambda: workdir.mkdir(parents=True, exist_ok=True))
         binary = get_ffmpeg_manager(self.hass).binary
-        return await frames_from_camera(self.hass, binary, job.camera, job.frames, workdir)
+        return await frames_from_camera(
+            self.hass,
+            binary,
+            job.camera,
+            job.frames,
+            workdir,
+            delay=job.snapshot_delay,
+            interval=job.snapshot_interval,
+        )
 
     async def _frames(self, job: Job, workdir: Path) -> list[Path]:
         if job.capture:
@@ -515,7 +537,15 @@ class Analyzer:
             data = await self._load_media(job.image, retry=job.nest is not None)
             return [await frame_from_image(binary, data, workdir, "image.jpg")]
         if job.snapshot and job.camera:
-            return await frames_from_camera(self.hass, binary, job.camera, job.frames, workdir)
+            return await frames_from_camera(
+                self.hass,
+                binary,
+                job.camera,
+                job.frames,
+                workdir,
+                delay=job.snapshot_delay,
+                interval=job.snapshot_interval,
+            )
         return []
 
     async def _load_media(self, ref: str, *, retry: bool) -> bytes:
@@ -644,7 +674,16 @@ class Analyzer:
             # A later ring in this cooldown marks this event, unless a newer job owns it.
             if job.camera and self._recent_job.get(job.camera) is job:
                 del self._recent_job[job.camera]
-                self._recent_event[job.camera] = (event_id, nothing_seen)
+                deadline = self._cooldown_until[job.camera]
+                self._recent_event[job.camera] = (event_id, nothing_seen, deadline)
+                # A ring inherits the original cooldown, including one during key-frame storage.
+                limit = (
+                    job.failed_analysis_cooldown
+                    if answer is None
+                    else (job.no_activity_cooldown if nothing_seen else None)
+                )
+                if limit is not None and "chime" not in job.labels:
+                    self._cooldown_until[job.camera] = min(deadline, job.submitted_at + limit)
         return event
 
     @staticmethod

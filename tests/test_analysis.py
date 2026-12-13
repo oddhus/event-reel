@@ -1251,3 +1251,41 @@ async def test_structure_passes_the_ai_task_service_schema(
             blocking=True,
             return_response=True,
         )
+
+
+@pytest.mark.parametrize("failure", [False, True])
+async def test_short_cooldown_allows_new_activity(
+    hass: HomeAssistant, set_up: SetUp, fake_ai: FakeAI, snapshot: AsyncMock, failure: bool
+) -> None:
+    option = "failed_analysis_cooldown" if failure else "no_activity_cooldown"
+    entry = await set_up(
+        options={"retry_ai": False},
+        cameras=[camera_subentry(CAMERA, triggers=[TRIGGER], **{option: 0})],
+    )
+    fake_ai.answer = HomeAssistantError("offline") if failure else {"activity": False}
+    await _trigger(hass)
+    await _events(hass, entry)
+    fake_ai.answer = {"activity": True, "title": "Visitor"}
+    await _trigger(hass)
+    events = await _events(hass, entry)
+    assert len(fake_ai.calls) == 2
+    assert any(event["title"] == "Visitor" for event in events)
+
+
+async def test_snapshot_timing(
+    hass: HomeAssistant, set_up: SetUp, fake_ai: FakeAI, snapshot: AsyncMock
+) -> None:
+    entry = await set_up(
+        cameras=[
+            camera_subentry(CAMERA, triggers=[TRIGGER], snapshot_delay=0.4, snapshot_interval=1.5)
+        ]
+    )
+    sleep = AsyncMock()
+    with patch(
+        "custom_components.event_reel.frames.asyncio",
+        SimpleNamespace(sleep=sleep, get_running_loop=asyncio.get_running_loop),
+    ):
+        await _trigger(hass)
+        await _events(hass, entry)
+    assert [call.args[0] for call in sleep.await_args_list] == [0.4, 1.5, 1.5]
+    assert snapshot.await_count == 3

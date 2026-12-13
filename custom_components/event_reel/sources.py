@@ -18,10 +18,14 @@ from .analyzer import Analyzer, Job
 from .const import (
     CONF_CAMERA,
     CONF_COOLDOWN,
+    CONF_FAILED_ANALYSIS_COOLDOWN,
     CONF_FRAMES,
     CONF_INSTRUCTIONS,
     CONF_NAME,
     CONF_NEST_EVENTS,
+    CONF_NO_ACTIVITY_COOLDOWN,
+    CONF_SNAPSHOT_DELAY,
+    CONF_SNAPSHOT_INTERVAL,
     CONF_TRIGGERS,
     DEFAULT_COOLDOWN,
     DEFAULT_FRAMES,
@@ -79,6 +83,10 @@ class CameraSource:
         self.name: str = data.get(CONF_NAME) or self._friendly_name()
         self.triggers: list[str] = list(data.get(CONF_TRIGGERS) or [])
         self.nest_events: list[str] = list(data.get(CONF_NEST_EVENTS, DEFAULT_NEST_EVENTS))
+        self.snapshot_delay = data.get(CONF_SNAPSHOT_DELAY, 0)
+        self.snapshot_interval = data.get(CONF_SNAPSHOT_INTERVAL)
+        self.no_activity_cooldown = data.get(CONF_NO_ACTIVITY_COOLDOWN)
+        self.failed_analysis_cooldown = data.get(CONF_FAILED_ANALYSIS_COOLDOWN)
         self.frames = int(data.get(CONF_FRAMES, DEFAULT_FRAMES))
         self.cooldown = float(data.get(CONF_COOLDOWN, DEFAULT_COOLDOWN))
         self.instructions: str | None = data.get(CONF_INSTRUCTIONS) or None
@@ -116,6 +124,10 @@ class CameraSource:
             camera=self.camera,
             camera_name=self.name,
             frames=self.frames,
+            snapshot_delay=self.snapshot_delay,
+            snapshot_interval=self.snapshot_interval,
+            no_activity_cooldown=self.no_activity_cooldown,
+            failed_analysis_cooldown=self.failed_analysis_cooldown,
             instructions=self.instructions,
             **kwargs,
         )

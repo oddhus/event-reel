@@ -11,7 +11,13 @@ CONF_RETENTION_DAYS: Final = "retention_days"
 CONF_INSTRUCTIONS: Final = "instructions"
 CONF_KEEP_NO_ACTIVITY: Final = "keep_no_activity"
 
+CONF_RETRY_AI: Final = "retry_ai"
+
 # Camera subentries
+CONF_SNAPSHOT_DELAY: Final = "snapshot_delay"
+CONF_SNAPSHOT_INTERVAL: Final = "snapshot_interval"
+CONF_NO_ACTIVITY_COOLDOWN: Final = "no_activity_cooldown"
+CONF_FAILED_ANALYSIS_COOLDOWN: Final = "failed_analysis_cooldown"
 SUBENTRY_CAMERA: Final = "camera"
 CONF_CAMERA: Final = "camera"
 CONF_NAME: Final = "name"

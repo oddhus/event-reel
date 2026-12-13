@@ -138,13 +138,22 @@ async def frame_from_image(binary: str, image: bytes, workdir: Path, name: str) 
 
 
 async def frames_from_camera(
-    hass: HomeAssistant, binary: str, entity_id: str, wanted: int, workdir: Path
+    hass: HomeAssistant,
+    binary: str,
+    entity_id: str,
+    wanted: int,
+    workdir: Path,
+    *,
+    delay: float = 0,
+    interval: float | None = None,
 ) -> list[Path]:
-    """Take `wanted` snapshots from a camera, SNAPSHOT_INTERVAL seconds apart."""
+    """Take snapshots with an initial delay and a pause between frames."""
+    if delay:
+        await asyncio.sleep(delay)
     paths: list[Path] = []
     for i in range(wanted):
         if i:
-            await asyncio.sleep(SNAPSHOT_INTERVAL)
+            await asyncio.sleep(SNAPSHOT_INTERVAL if interval is None else interval)
         image = await camera.async_get_image(hass, entity_id)
         paths.append(await frame_from_image(binary, image.content, workdir, f"snap_{i:02d}.jpg"))
     return paths

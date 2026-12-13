@@ -52,6 +52,7 @@ The card works without this integration. Install it when you want AI description
 | Language | HA's language | The language of titles and descriptions: a code (`en`, `nb`, `de`) or a name. |
 | Keep events for | 30 days | Older events and their key frames are deleted. |
 | Extra instructions | | Added to every request, for example what is normal at your home. |
+| Retry failed AI requests | on | Try again once after a transient error. The extra request may cost more and delays other jobs. |
 | Keep events where the AI sees nothing | off | Off: a false alarm leaves no event. A doorbell ring is always kept. |
 
 **Cameras** (Event Reel → **Add camera**):
@@ -63,15 +64,24 @@ The card works without this integration. Install it when you want AI description
 | Triggers | | Binary sensors or event entities that start a description. A doorbell's event entity (device class `doorbell`, as from Ring or UniFi Protect) is a ring. Not needed for Nest cameras. |
 | Nest events | person, doorbell ring | For Nest cameras: which events to describe. |
 | Frames | 3 | How many frames the AI sees. |
+| First snapshot delay | 0 s | Wait 0–30 seconds before the first snapshot. |
+| Pause between snapshots | 1 s | Wait 0.1–30 seconds between snapshots. Nest clip sampling stays the same. |
+| Cooldown without activity | automatic | Set a shorter cooldown when the AI sees nothing, including when the event is kept. |
+| Cooldown on failure | normal cooldown | Set a shorter cooldown when capture or analysis fails. |
 | Cooldown | 90 s | New triggers from the camera are ignored this long after one starts. When the AI finds nothing and no event is kept, it ends at most 10 s after that look. |
 | Extra instructions | | Added for this camera only. |
+
+The two optional cooldowns count from the original trigger and take effect once the outcome
+is known. Zero allows another trigger immediately after that outcome. Neither setting extends
+the normal cooldown. A doorbell ring keeps the normal cooldown. Leave both fields empty to
+retain automatic handling, including the 10-second limit after a discarded event.
 
 How the frames are taken:
 
 - **Nest cameras** use frames spread over the clip of each Nest event, from the middle of
   equal parts of it: its first and last moments are often empty. Cameras that don't record
   clips send the event's picture instead.
-- **Other cameras** use snapshots one second apart, taken as soon as a trigger turns on,
+- **Other cameras** take snapshots as soon as a trigger turns on and one second apart by default,
   even while the AI is still busy with another camera.
 
 The AI is told what the trigger looks for, and the event is labelled with it: `person`,
@@ -97,7 +107,7 @@ A doorbell ring is always kept, even when the AI sees nobody, and its category i
 made no event, the ring gets its own.
 
 The AI describes one event at a time, so a local model is never asked twice at once. When
-it fails with an error, such as a local model that is restarting, it is asked once more
+retries are enabled and a transient error occurs, the AI is asked once more
 with the same frames 10 s later; other cameras wait meanwhile. A request the AI Task
 rejects, an error that took over a minute, an answer that takes more than 3 minutes and an
 unexpected error (a bug in the AI integration) aren't asked again, nor is anything while

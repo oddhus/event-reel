@@ -9,13 +9,15 @@
           "language": "Språk",
           "retention_days": "Behold hendelser i",
           "instructions": "Ekstra instruksjoner",
-          "keep_no_activity": "Behold hendelser der AI-en ikke ser noe"
+          "keep_no_activity": "Behold hendelser der AI-en ikke ser noe",
+          "retry_ai": "Prøv på nytt ved AI-feil"
         },
         "data_description": {
           "ai_task_entity": "La stå tom for å bruke AI-oppgaven som er valgt som foretrukket under Innstillinger → AI-oppgave.",
           "language": "Språket i titler og beskrivelser, som kode (en, nb, de) eller navn.",
           "instructions": "Legges til i hver forespørsel, for eksempel hva som er vanlig aktivitet hjemme hos deg.",
-          "keep_no_activity": "Av: en falsk alarm gir ingen hendelse. En ringeklokke beholdes alltid."
+          "keep_no_activity": "Av: en falsk alarm gir ingen hendelse. En ringeklokke beholdes alltid.",
+          "retry_ai": "Prøv én gang til etter en kortvarig feil. Dette kan koste ekstra og forsinke neste hendelse."
         }
       }
     },
@@ -32,13 +34,15 @@
           "language": "Språk",
           "retention_days": "Behold hendelser i",
           "instructions": "Ekstra instruksjoner",
-          "keep_no_activity": "Behold hendelser der AI-en ikke ser noe"
+          "keep_no_activity": "Behold hendelser der AI-en ikke ser noe",
+          "retry_ai": "Prøv på nytt ved AI-feil"
         },
         "data_description": {
           "ai_task_entity": "La stå tom for å bruke AI-oppgaven som er valgt som foretrukket under Innstillinger → AI-oppgave.",
           "language": "Språket i titler og beskrivelser, som kode (en, nb, de) eller navn.",
           "instructions": "Legges til i hver forespørsel, for eksempel hva som er vanlig aktivitet hjemme hos deg.",
-          "keep_no_activity": "Av: en falsk alarm gir ingen hendelse. En ringeklokke beholdes alltid."
+          "keep_no_activity": "Av: en falsk alarm gir ingen hendelse. En ringeklokke beholdes alltid.",
+          "retry_ai": "Prøv én gang til etter en kortvarig feil. Dette kan koste ekstra og forsinke neste hendelse."
         }
       }
     }
@@ -60,15 +64,23 @@
             "nest_events": "Nest-hendelser",
             "frames": "Bilder",
             "cooldown": "Pause",
-            "instructions": "Ekstra instruksjoner"
+            "instructions": "Ekstra instruksjoner",
+            "snapshot_delay": "Ventetid før første bilde",
+            "snapshot_interval": "Pause mellom bilder",
+            "no_activity_cooldown": "Sperretid uten aktivitet",
+            "failed_analysis_cooldown": "Sperretid ved feil"
           },
           "data_description": {
             "name": "Navnet AI-en får. La stå tomt for å bruke kameraets navn.",
             "triggers": "Binærsensorer eller hendelsesentiteter som starter en beskrivelse, for eksempel en personsensor. En dørklokkes hendelsesentitet regnes som en ringing. Trengs ikke for Nest-kameraer.",
             "nest_events": "For Nest-kameraer: hvilke hendelser som skal beskrives.",
-            "frames": "Hvor mange bilder AI-en ser: hentet fra klippet, eller stillbilder med ett sekunds mellomrom.",
+            "frames": "Antall bilder som sendes til AI-en.",
             "cooldown": "Overse nye utløsere fra dette kameraet så lenge etter at én starter. Når AI-en ikke ser noe og ingen hendelse beholdes, venter kameraet høyst 10 sekunder etterpå.",
-            "instructions": "Legges bare til i forespørsler for dette kameraet."
+            "instructions": "Legges bare til i forespørsler for dette kameraet.",
+            "snapshot_delay": "Kun øyeblikksbilder. Standard er 0 sekunder.",
+            "snapshot_interval": "Kun øyeblikksbilder. Standard er 1 sekund.",
+            "no_activity_cooldown": "Fra utløsing. Tomt felt beholder standarden på inntil 10 sekunder etter at en hendelse ble forkastet.",
+            "failed_analysis_cooldown": "Kan forkorte vanlig sperretid. Regnes fra utløsing. La stå tomt for vanlig sperretid."
           }
         },
         "reconfigure": {
@@ -80,15 +92,23 @@
             "nest_events": "Nest-hendelser",
             "frames": "Bilder",
             "cooldown": "Pause",
-            "instructions": "Ekstra instruksjoner"
+            "instructions": "Ekstra instruksjoner",
+            "snapshot_delay": "Ventetid før første bilde",
+            "snapshot_interval": "Pause mellom bilder",
+            "no_activity_cooldown": "Sperretid uten aktivitet",
+            "failed_analysis_cooldown": "Sperretid ved feil"
           },
           "data_description": {
             "name": "Navnet AI-en får. La stå tomt for å bruke kameraets navn.",
             "triggers": "Binærsensorer eller hendelsesentiteter som starter en beskrivelse, for eksempel en personsensor. En dørklokkes hendelsesentitet regnes som en ringing. Trengs ikke for Nest-kameraer.",
             "nest_events": "For Nest-kameraer: hvilke hendelser som skal beskrives.",
-            "frames": "Hvor mange bilder AI-en ser: hentet fra klippet, eller stillbilder med ett sekunds mellomrom.",
+            "frames": "Antall bilder som sendes til AI-en.",
             "cooldown": "Overse nye utløsere fra dette kameraet så lenge etter at én starter. Når AI-en ikke ser noe og ingen hendelse beholdes, venter kameraet høyst 10 sekunder etterpå.",
-            "instructions": "Legges bare til i forespørsler for dette kameraet."
+            "instructions": "Legges bare til i forespørsler for dette kameraet.",
+            "snapshot_delay": "Kun øyeblikksbilder. Standard er 0 sekunder.",
+            "snapshot_interval": "Kun øyeblikksbilder. Standard er 1 sekund.",
+            "no_activity_cooldown": "Fra utløsing. Tomt felt beholder standarden på inntil 10 sekunder etter at en hendelse ble forkastet.",
+            "failed_analysis_cooldown": "Kan forkorte vanlig sperretid. Regnes fra utløsing. La stå tomt for vanlig sperretid."
           }
         }
       },

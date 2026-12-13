@@ -24,6 +24,7 @@ from .const import (
     CONF_KEEP_NO_ACTIVITY,
     CONF_LANGUAGE,
     CONF_RETENTION_DAYS,
+    CONF_RETRY_AI,
     DEFAULT_RETENTION_DAYS,
     DOMAIN,
     EVENT_EVENT_REEL,
@@ -67,6 +68,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EventReelConfigEntry) ->
             ai_task_entity=options.get(CONF_AI_TASK_ENTITY) or None,
             language=options.get(CONF_LANGUAGE) or hass.config.language,
             instructions=options.get(CONF_INSTRUCTIONS) or None,
+            retry_ai=options.get(CONF_RETRY_AI, True),
             keep_no_activity=options.get(CONF_KEEP_NO_ACTIVITY, False),
         ),
     )

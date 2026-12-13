@@ -9,13 +9,15 @@
           "language": "Language",
           "retention_days": "Keep events for",
           "instructions": "Extra instructions",
-          "keep_no_activity": "Keep events where the AI sees nothing"
+          "keep_no_activity": "Keep events where the AI sees nothing",
+          "retry_ai": "Retry failed AI requests"
         },
         "data_description": {
           "ai_task_entity": "Leave empty to use the AI Task set as preferred under Settings → AI Task.",
           "language": "The language of titles and descriptions, as a code (en, nb, de) or a name.",
           "instructions": "Added to every request, for example what counts as normal activity at your home.",
-          "keep_no_activity": "Off: a false alarm leaves no event. A doorbell ring is always kept."
+          "keep_no_activity": "Off: a false alarm leaves no event. A doorbell ring is always kept.",
+          "retry_ai": "Try once more after a transient error. This may cost extra and delay the next event."
         }
       }
     },
@@ -32,13 +34,15 @@
           "language": "Language",
           "retention_days": "Keep events for",
           "instructions": "Extra instructions",
-          "keep_no_activity": "Keep events where the AI sees nothing"
+          "keep_no_activity": "Keep events where the AI sees nothing",
+          "retry_ai": "Retry failed AI requests"
         },
         "data_description": {
           "ai_task_entity": "Leave empty to use the AI Task set as preferred under Settings → AI Task.",
           "language": "The language of titles and descriptions, as a code (en, nb, de) or a name.",
           "instructions": "Added to every request, for example what counts as normal activity at your home.",
-          "keep_no_activity": "Off: a false alarm leaves no event. A doorbell ring is always kept."
+          "keep_no_activity": "Off: a false alarm leaves no event. A doorbell ring is always kept.",
+          "retry_ai": "Try once more after a transient error. This may cost extra and delay the next event."
         }
       }
     }
@@ -60,15 +64,23 @@
             "nest_events": "Nest events",
             "frames": "Frames",
             "cooldown": "Cooldown",
-            "instructions": "Extra instructions"
+            "instructions": "Extra instructions",
+            "snapshot_delay": "First snapshot delay",
+            "snapshot_interval": "Pause between snapshots",
+            "no_activity_cooldown": "Cooldown without activity",
+            "failed_analysis_cooldown": "Cooldown on failure"
           },
           "data_description": {
             "name": "The name the AI is told. Leave empty to use the camera's name.",
             "triggers": "Binary sensors or event entities that start a description, for example a person sensor. A doorbell's event entity counts as a ring. Not needed for Nest cameras.",
             "nest_events": "For Nest cameras: which events to describe.",
-            "frames": "How many frames the AI sees: taken from the clip, or snapshots one second apart.",
+            "frames": "Number of frames sent to the AI.",
             "cooldown": "Ignore new triggers from this camera for this long after one starts. When the AI finds nothing and no event is kept, the camera waits at most 10 seconds after that look.",
-            "instructions": "Added to requests for this camera only."
+            "instructions": "Added to requests for this camera only.",
+            "snapshot_delay": "Snapshots only. Defaults to 0 seconds.",
+            "snapshot_interval": "Snapshots only. Defaults to 1 second.",
+            "no_activity_cooldown": "Measured from the trigger. Leave blank for the usual limit of 10 seconds after a discarded event.",
+            "failed_analysis_cooldown": "Shortens the normal cooldown, measured from the trigger. Leave blank to use the normal cooldown."
           }
         },
         "reconfigure": {
@@ -80,15 +92,23 @@
             "nest_events": "Nest events",
             "frames": "Frames",
             "cooldown": "Cooldown",
-            "instructions": "Extra instructions"
+            "instructions": "Extra instructions",
+            "snapshot_delay": "First snapshot delay",
+            "snapshot_interval": "Pause between snapshots",
+            "no_activity_cooldown": "Cooldown without activity",
+            "failed_analysis_cooldown": "Cooldown on failure"
           },
           "data_description": {
             "name": "The name the AI is told. Leave empty to use the camera's name.",
             "triggers": "Binary sensors or event entities that start a description, for example a person sensor. A doorbell's event entity counts as a ring. Not needed for Nest cameras.",
             "nest_events": "For Nest cameras: which events to describe.",
-            "frames": "How many frames the AI sees: taken from the clip, or snapshots one second apart.",
+            "frames": "Number of frames sent to the AI.",
             "cooldown": "Ignore new triggers from this camera for this long after one starts. When the AI finds nothing and no event is kept, the camera waits at most 10 seconds after that look.",
-            "instructions": "Added to requests for this camera only."
+            "instructions": "Added to requests for this camera only.",
+            "snapshot_delay": "Snapshots only. Defaults to 0 seconds.",
+            "snapshot_interval": "Snapshots only. Defaults to 1 second.",
+            "no_activity_cooldown": "Measured from the trigger. Leave blank for the usual limit of 10 seconds after a discarded event.",
+            "failed_analysis_cooldown": "Shortens the normal cooldown, measured from the trigger. Leave blank to use the normal cooldown."
           }
         }
       },

@@ -27,7 +27,12 @@ async def test_user_step_creates_entry_with_options(hass: HomeAssistant, media_d
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Event Reel"
     # Empty text is dropped and the number becomes an int.
-    assert result["options"] == {"language": "nb", "retention_days": 14, "keep_no_activity": False}
+    assert result["options"] == {
+        "language": "nb",
+        "retention_days": 14,
+        "keep_no_activity": False,
+        "retry_ai": True,
+    }
 
 
 async def test_only_one_entry(hass: HomeAssistant, set_up: SetUp) -> None:
@@ -43,10 +48,16 @@ async def test_options_flow_changes_language(hass: HomeAssistant, set_up: SetUp)
     entry = await set_up(options={"retention_days": 30})
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"language": "de", "retention_days": 7, "keep_no_activity": True}
+        result["flow_id"],
+        {"language": "de", "retention_days": 7, "keep_no_activity": True, "retry_ai": False},
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options == {"language": "de", "retention_days": 7, "keep_no_activity": True}
+    assert entry.options == {
+        "language": "de",
+        "retention_days": 7,
+        "keep_no_activity": True,
+        "retry_ai": False,
+    }
 
 
 async def test_add_camera_subentry(hass: HomeAssistant, set_up: SetUp) -> None:
@@ -65,6 +76,10 @@ async def test_add_camera_subentry(hass: HomeAssistant, set_up: SetUp) -> None:
             "nest_events": [],
             "frames": 2.0,
             "cooldown": 60.0,
+            "snapshot_delay": 0.5,
+            "snapshot_interval": 1.5,
+            "no_activity_cooldown": 0,
+            "failed_analysis_cooldown": 10,
         },
     )
 
@@ -78,6 +93,10 @@ async def test_add_camera_subentry(hass: HomeAssistant, set_up: SetUp) -> None:
         "nest_events": [],
         "frames": 2,
         "cooldown": 60,
+        "snapshot_delay": 0.5,
+        "snapshot_interval": 1.5,
+        "no_activity_cooldown": 0,
+        "failed_analysis_cooldown": 10,
     }
     # Adding a camera reloads the entry, which starts a source for it.
     await hass.async_block_till_done()
