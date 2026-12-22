@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from pathlib import Path
 import shutil
@@ -1327,14 +1328,25 @@ async def test_the_backup_snapshots_are_taken_at_the_event(
     assert snapshot.await_count == 3
 
 
+@pytest.mark.parametrize("named", [True, False], ids=["clip never stored", "no clip named"])
+@pytest.mark.parametrize(
+    "error",
+    [HomeAssistantError("Camera is offline"), RuntimeError("Camera is offline")],
+    ids=["usual error", "integration bug"],
+)
 async def test_a_ring_without_clip_or_backup_snapshots_is_kept_without_text(
     hass: HomeAssistant,
     set_up: SetUp,
     fake_ai: FakeAI,
     no_media_wait: None,
     caplog: pytest.LogCaptureFixture,
+    error: Exception,
+    named: bool,
 ) -> None:
     device_id = _nest_camera(hass)
+    nest_event = _nest_event(device_id, "doorbell_chime", "T1")
+    if not named:
+        del nest_event["attachment"]
     with (
         patch(
             "custom_components.event_reel.analyzer.Analyzer._fetch",
@@ -1342,11 +1354,11 @@ async def test_a_ring_without_clip_or_backup_snapshots_is_kept_without_text(
         ),
         patch(
             "custom_components.event_reel.frames.camera.async_get_image",
-            AsyncMock(side_effect=HomeAssistantError("Camera is offline")),
+            AsyncMock(side_effect=error),
         ),
     ):
         entry = await set_up(cameras=[camera_subentry("camera.doorbell", backup_camera=BACKUP)])
-        hass.bus.async_fire("nest_event", _nest_event(device_id, "doorbell_chime", "T1"))
+        hass.bus.async_fire("nest_event", nest_event)
         await hass.async_block_till_done()
         (event,) = await _events(hass, entry)
     assert event["analysis"] == "failed"
@@ -1371,6 +1383,105 @@ async def test_an_event_without_media_is_described_from_the_backup_camera(
     assert fake_ai.attachments[0] == [b"jpeg:snapshot-bytes"] * 3
     assert event["analysis"] == "ok"
     assert event["camera"] == "camera.doorbell"
+
+
+async def test_a_camera_integration_bug_is_described_from_the_backup_camera(
+    hass: HomeAssistant, set_up: SetUp, fake_ai: FakeAI
+) -> None:
+    async def image(_hass: HomeAssistant, entity_id: str) -> Image:
+        if entity_id == CAMERA:
+            raise RuntimeError("a bug in the camera integration")
+        return Image("image/jpeg", b"porch")
+
+    with patch("custom_components.event_reel.frames.camera.async_get_image", image):
+        entry = await set_up(
+            cameras=[camera_subentry(CAMERA, triggers=[TRIGGER], backup_camera=BACKUP)]
+        )
+        await _trigger(hass)
+        (event,) = await _events(hass, entry)
+
+    assert fake_ai.attachments[0] == [b"jpeg:porch"] * 3
+    assert event["camera"] == CAMERA
+    assert event["analysis"] == "ok"
+
+
+def _slow_camera(slow: str, asked: list[str]) -> Any:
+    """`async_get_image` where `slow` never answers. Like Home Assistant's own, it turns a
+    cancel into an error."""
+
+    async def image(_hass: HomeAssistant, entity_id: str) -> Image:
+        asked.append(entity_id)
+        if entity_id != slow:
+            return Image("image/jpeg", b"other")
+        with contextlib.suppress(asyncio.CancelledError):
+            await asyncio.Event().wait()
+        raise HomeAssistantError("Unable to get image")
+
+    return patch("custom_components.event_reel.frames.camera.async_get_image", image)
+
+
+async def _unload(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Unload within 3 s. Not with wait_for: its cancel would end a stop that hangs."""
+    unload = hass.async_create_task(hass.config_entries.async_unload(entry.entry_id))
+    done, _ = await asyncio.wait({unload}, timeout=3)
+    if not done:
+        unload.cancel()
+        pytest.fail("Event Reel is still stopping")
+    assert unload.result()
+
+
+@pytest.mark.parametrize("backup", [{}, {"backup_camera": BACKUP}], ids=["alone", "with backup"])
+async def test_stopping_while_a_camera_takes_a_snapshot(
+    hass: HomeAssistant, set_up: SetUp, fake_ai: FakeAI, media_dir: Path, backup: dict[str, str]
+) -> None:
+    asked: list[str] = []
+    with _slow_camera(CAMERA, asked):
+        entry = await set_up(cameras=[camera_subentry(CAMERA, triggers=[TRIGGER], **backup)])
+        await _trigger(hass)
+        await wait_until(lambda: asked.count(BACKUP) == (3 if backup else 0) and CAMERA in asked)
+        await _unload(hass, entry)
+    # Nothing is sent to the AI on the way out, and no snapshots are left behind.
+    assert fake_ai.calls == []
+    assert list(media_dir.rglob("*.jpg")) == []
+
+
+async def test_stopping_while_the_backup_camera_takes_a_snapshot(
+    hass: HomeAssistant, set_up: SetUp, fake_ai: FakeAI
+) -> None:
+    device_id = _nest_camera(hass)
+    asked: list[str] = []
+    fetch = AsyncMock(side_effect=HomeAssistantError("HTTP 500"))
+    with (
+        _slow_camera(BACKUP, asked),
+        patch("custom_components.event_reel.analyzer.Analyzer._fetch", fetch),
+    ):
+        entry = await set_up(cameras=[camera_subentry("camera.doorbell", backup_camera=BACKUP)])
+        hass.bus.async_fire("nest_event", _nest_event(device_id, "doorbell_chime", "T1"))
+        await wait_until(lambda: asked == [BACKUP] and fetch.await_count == 1)
+        await _unload(hass, entry)
+    assert fake_ai.calls == []
+
+
+async def test_stopping_ends_the_backup_snapshots_of_a_waiting_event(
+    hass: HomeAssistant, set_up: SetUp, fake_ai: FakeAI
+) -> None:
+    other_trigger = "binary_sensor.garden_person"
+    fake_ai.gate = asyncio.Event()
+    asked: list[str] = []
+    with _slow_camera(BACKUP, asked):
+        entry = await set_up(
+            cameras=[
+                camera_subentry(CAMERA, triggers=[TRIGGER]),
+                camera_subentry("camera.garden", triggers=[other_trigger], backup_camera=BACKUP),
+            ]
+        )
+        await _trigger(hass)
+        await wait_until(lambda: len(fake_ai.calls) == 1)
+        hass.states.async_set(other_trigger, "off")
+        await hass.async_block_till_done()
+        hass.states.async_set(other_trigger, "on")
+        await wait_until(lambda: BACKUP in asked)
+        await _unload(hass, entry)
 
 
 async def test_an_offline_camera_is_described_from_its_backup_at_the_same_pace(

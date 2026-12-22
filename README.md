@@ -100,8 +100,11 @@ How the frames are taken:
   never stores, and a camera can be offline. The AI is then told the backup camera's name,
   and the event keeps the camera and its key frame comes from the backup. A camera such as
   a Frigate camera over the front door makes a good backup for a Nest doorbell. The first
-  snapshot delay and the pause between snapshots count for it too. `event_reel.describe`
-  doesn't use it.
+  snapshot delay and the pause between snapshots count for it too, and so do this camera's
+  extra instructions. When the AI sees nothing in the backup's snapshots, that is a false
+  alarm like any other: the event isn't kept, unless it is a doorbell ring or you keep such
+  events. Whoever may see the camera's events also sees the backup's picture in them.
+  `event_reel.describe` doesn't use the backup.
 
 The AI is told what the trigger looks for, and the event is labelled with it: `person`,
 `vehicle`, `animal`, `package`, `sound` or `motion`. A sensor with the sound device class
@@ -134,7 +137,7 @@ the repair below is up. When the AI gives no answer, the event is kept without t
 
 Nest cameras that stream with WebRTC (most newer models) have no snapshots in Home
 Assistant, so triggers on them would only send a placeholder picture. Use their Nest
-events instead.
+events instead, and don't pick one as a backup camera.
 
 ## When the AI misses something
 

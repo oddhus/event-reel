@@ -459,31 +459,45 @@ class Analyzer:
             if frames or job.backup_capture is None:
                 return frames, job.camera_name
             # Such as a Nest event that names no clip or picture.
-            raise HomeAssistantError("The event has no media")
+            error = "the event has no media"
         except FRAME_ERRORS as err:
             if job.backup_capture is None:
                 _LOGGER.warning("No frames for %s: %s", job.camera_name, err)
                 return [], job.camera_name
-            assert job.backup_camera
-            backup_name = camera_name(self.hass, job.backup_camera)
-            try:
-                frames = await job.backup_capture
-            except FRAME_ERRORS as backup_err:
-                _LOGGER.warning(
-                    "No frames for %s: %s; nor from its backup camera %s: %s",
-                    job.camera_name,
-                    err,
-                    backup_name,
-                    backup_err,
-                )
-                return [], job.camera_name
-            _LOGGER.info(
-                "No frames for %s (%s); describing snapshots of %s instead",
+            error = str(err) or type(err).__name__
+        except Exception as err:  # a camera integration's own bug is what a backup is for too
+            if job.backup_capture is None:
+                raise
+            _LOGGER.exception("Couldn't get frames for %s", job.camera_name)
+            error = type(err).__name__
+        assert job.backup_camera
+        backup_name = camera_name(self.hass, job.backup_camera)
+        try:
+            frames = await _result(job.backup_capture)
+        except FRAME_ERRORS as err:
+            _LOGGER.warning(
+                "No frames for %s: %s; nor from its backup camera %s: %s",
                 job.camera_name,
+                error,
+                backup_name,
                 err,
+            )
+            return [], job.camera_name
+        except Exception:  # whatever the backup does, the event is kept as without one
+            _LOGGER.exception(
+                "No frames for %s: %s; nor from its backup camera %s",
+                job.camera_name,
+                error,
                 backup_name,
             )
-            return frames, backup_name
+            return [], job.camera_name
+        _LOGGER.info(
+            "No frames for %s (%s); describing snapshots of %s instead",
+            job.camera_name,
+            error,
+            backup_name,
+        )
+        return frames, backup_name
 
     @callback
     def _end_cooldown(self, job: Job) -> None:
@@ -645,7 +659,7 @@ class Analyzer:
 
     async def _frames(self, job: Job, workdir: Path) -> list[Path]:
         if job.capture:
-            return await job.capture
+            return await _result(job.capture)
         binary = get_ffmpeg_manager(self.hass).binary
         if job.video:
             data = await self._load_media(job.video, retry=job.nest is not None)
@@ -827,6 +841,17 @@ def _fail(job: Job, err: BaseException) -> None:
 
 def _captures(job: Job) -> list[asyncio.Task[list[Path]]]:
     return [task for task in (job.capture, job.backup_capture) if task is not None]
+
+
+async def _result(capture: asyncio.Task[list[Path]]) -> list[Path]:
+    """A capture's frames, without passing a cancel of the waiting worker on to it.
+
+    Home Assistant's camera helper turns a cancel into "Unable to get image". The worker
+    would take that for a camera without frames and carry on, and async_stop would wait for
+    it forever. The job's cleanup stops the capture instead.
+    """
+    await asyncio.wait({capture})
+    return capture.result()
 
 
 def _discard(task: asyncio.Task[Any] | None) -> None:

@@ -239,6 +239,35 @@ async def test_reconfiguring_a_camera_changes_what_starts_it(
     assert len(fake_ai.attachments[0]) == 2
 
 
+async def test_the_backup_camera_can_be_changed_and_removed(
+    hass: HomeAssistant, set_up: SetUp
+) -> None:
+    entry = await set_up(cameras=[camera_subentry(CAMERA, backup_camera="camera.porch")])
+    (subentry_id,) = entry.subentries
+    form = {"camera": CAMERA, "frames": 3, "cooldown": 90}
+
+    result = await entry.start_subentry_reconfigure_flow(hass, subentry_id)
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {**form, "backup_camera": CAMERA}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"backup_camera": "same_camera"}
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {**form, "backup_camera": "camera.drive"}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert [s.backup_camera for s in entry.runtime_data.sources] == ["camera.drive"]
+
+    # An emptied field is left out of what the form sends.
+    result = await entry.start_subentry_reconfigure_flow(hass, subentry_id)
+    result = await hass.config_entries.subentries.async_configure(result["flow_id"], form)
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert "backup_camera" not in entry.subentries[subentry_id].data
+    assert [s.backup_camera for s in entry.runtime_data.sources] == [None]
+
+
 async def test_the_same_camera_can_be_kept_when_reconfiguring(
     hass: HomeAssistant, set_up: SetUp
 ) -> None:

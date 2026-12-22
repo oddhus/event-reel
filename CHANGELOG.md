@@ -6,6 +6,7 @@
   the same moment and described when the camera's own frames can't be had, such as a Nest
   doorbell ring whose clip Nest never stores. Such a ring was kept without a description or
   a picture before (README, Setup).
+- Reloading or stopping Event Reel while a camera takes a snapshot no longer hangs.
 
 ## 0.3.0 - 2026-12-13
 
