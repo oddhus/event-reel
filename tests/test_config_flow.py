@@ -119,3 +119,31 @@ async def test_same_camera_twice_is_refused(hass: HomeAssistant, set_up: SetUp) 
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"camera": "already_configured"}
+
+
+async def test_a_camera_is_not_its_own_backup(hass: HomeAssistant, set_up: SetUp) -> None:
+    entry = await set_up()
+    result = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, SUBENTRY_CAMERA), context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {
+            "camera": "camera.doorbell",
+            "backup_camera": "camera.doorbell",
+            "frames": 3,
+            "cooldown": 90,
+        },
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"backup_camera": "same_camera"}
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {"camera": "camera.doorbell", "backup_camera": "camera.porch", "frames": 3, "cooldown": 90},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = entry.subentries.values()
+    assert subentry.data["backup_camera"] == "camera.porch"
+    await hass.async_block_till_done()
+    assert [s.backup_camera for s in entry.runtime_data.sources] == ["camera.porch"]

@@ -58,7 +58,12 @@ async def test_diagnostics_describe_setup_and_events_without_their_content(
     entry = await set_up(
         options={"ai_task_entity": AI_ENTITY, "instructions": "Our dog is called Rex."},
         cameras=[
-            camera_subentry(CAMERA, triggers=[TRIGGER], instructions="Ignore the neighbour Ola.")
+            camera_subentry(
+                CAMERA,
+                triggers=[TRIGGER],
+                instructions="Ignore the neighbour Ola.",
+                backup_camera="camera.porch",
+            )
         ],
     )
     await _trigger(hass, TRIGGER)
@@ -92,6 +97,7 @@ async def test_diagnostics_describe_setup_and_events_without_their_content(
     }
     (camera,) = diag["cameras"]
     assert camera["subentry"]["camera"] == CAMERA
+    assert camera["subentry"]["backup_camera"] == "camera.porch"
     assert camera["subentry"]["instructions"] == REDACTED
     assert camera["camera_state"] == "idle"
     (source,) = diag["sources"]

@@ -71,6 +71,7 @@ The card works without this integration. Install it when you want AI description
 | Cooldown without activity | automatic | Set a shorter cooldown when the AI sees nothing, including when the event is kept. |
 | Cooldown on failure | normal cooldown | Set a shorter cooldown when capture or analysis fails. |
 | Cooldown | 90 s | New triggers from the camera are ignored this long after one starts. When the AI finds nothing and no event is kept, it ends at most 10 s after that look. |
+| Backup camera | | Another camera that sees the same place, described when this camera's frames can't be had (below). |
 | Extra instructions | | Added for this camera only. |
 
 The two optional cooldowns count from the original trigger and take effect once the outcome
@@ -94,6 +95,16 @@ How the frames are taken:
   clips send the event's picture instead.
 - **Other cameras** take snapshots as soon as a trigger turns on and one second apart by default,
   even while the AI is still busy with another camera.
+- **A backup camera**, when set, takes snapshots at the same moment. They are described
+  only when the camera's own frames can't be had: Nest sometimes sends a ring whose clip it
+  never stores, and a camera can be offline. The AI is then told the backup camera's name,
+  and the event keeps the camera and its key frame comes from the backup. A camera such as
+  a Frigate camera over the front door makes a good backup for a Nest doorbell. The first
+  snapshot delay and the pause between snapshots count for it too, and so do this camera's
+  extra instructions. When the AI sees nothing in the backup's snapshots, that is a false
+  alarm like any other: the event isn't kept, unless it is a doorbell ring or you keep such
+  events. Whoever may see the camera's events also sees the backup's picture in them.
+  `event_reel.describe` doesn't use the backup.
 
 The AI is told what the trigger looks for, and the event is labelled with it: `person`,
 `vehicle`, `animal`, `package`, `sound` or `motion`. A sensor with the sound device class
@@ -126,7 +137,7 @@ the repair below is up. When the AI gives no answer, the event is kept without t
 
 Nest cameras that stream with WebRTC (most newer models) have no snapshots in Home
 Assistant, so triggers on them would only send a placeholder picture. Use their Nest
-events instead.
+events instead, and don't pick one as a backup camera.
 
 ## When the AI misses something
 

@@ -19,6 +19,7 @@ from ._schema import vol
 from .const import (
     CONF_AI_KEY_FRAME,
     CONF_AI_TASK_ENTITY,
+    CONF_BACKUP_CAMERA,
     CONF_CAMERA,
     CONF_COOLDOWN,
     CONF_FAILED_ANALYSIS_COOLDOWN,
@@ -167,9 +168,20 @@ def _camera_schema() -> vol.Schema:
             vol.Optional(CONF_FAILED_ANALYSIS_COOLDOWN): _seconds(3600),
             vol.Optional(CONF_SNAPSHOT_DELAY): _seconds(30, 0.1),
             vol.Optional(CONF_SNAPSHOT_INTERVAL): _seconds(30, 0.1, 0.1),
+            vol.Optional(CONF_BACKUP_CAMERA): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="camera")
+            ),
             vol.Optional(CONF_INSTRUCTIONS): MULTILINE,
         }
     )
+
+
+def _camera_errors(user_input: dict[str, Any], taken: bool) -> dict[str, str]:
+    if taken:
+        return {CONF_CAMERA: "already_configured"}
+    if user_input.get(CONF_BACKUP_CAMERA) == user_input[CONF_CAMERA]:
+        return {CONF_BACKUP_CAMERA: "same_camera"}
+    return {}
 
 
 def _clean_camera(user_input: dict[str, Any]) -> dict[str, Any]:
@@ -201,9 +213,8 @@ class CameraSubentryFlow(ConfigSubentryFlow):
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            if self._taken(user_input[CONF_CAMERA]):
-                errors[CONF_CAMERA] = "already_configured"
-            else:
+            errors = _camera_errors(user_input, self._taken(user_input[CONF_CAMERA]))
+            if not errors:
                 data = _clean_camera(user_input)
                 return self.async_create_entry(
                     title=self._title(data), data=data, unique_id=data[CONF_CAMERA]
@@ -219,9 +230,10 @@ class CameraSubentryFlow(ConfigSubentryFlow):
         subentry = self._get_reconfigure_subentry()
         errors: dict[str, str] = {}
         if user_input is not None:
-            if self._taken(user_input[CONF_CAMERA], subentry.subentry_id):
-                errors[CONF_CAMERA] = "already_configured"
-            else:
+            errors = _camera_errors(
+                user_input, self._taken(user_input[CONF_CAMERA], subentry.subentry_id)
+            )
+            if not errors:
                 data = _clean_camera(user_input)
                 return self.async_update_and_abort(
                     self._get_entry(),

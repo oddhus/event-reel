@@ -64,6 +64,7 @@
             "nest_events": "Nest events",
             "frames": "Frames",
             "cooldown": "Cooldown",
+            "backup_camera": "Backup camera",
             "instructions": "Extra instructions",
             "snapshot_delay": "First snapshot delay",
             "snapshot_interval": "Pause between snapshots",
@@ -78,6 +79,7 @@
             "nest_events": "For Nest cameras: which events to describe.",
             "frames": "Number of frames sent to the AI.",
             "cooldown": "Ignore new triggers from this camera for this long after one starts. When the AI finds nothing and no event is kept, the camera waits at most 10 seconds after that look.",
+            "backup_camera": "Another camera that sees the same place. When this camera's clip or snapshots can't be had, such as a Nest ring whose clip never arrives, its snapshots are described instead.",
             "instructions": "Added to requests for this camera only.",
             "snapshot_delay": "Snapshots only. Defaults to 0 seconds.",
             "snapshot_interval": "Snapshots only. Defaults to 1 second.",
@@ -96,6 +98,7 @@
             "nest_events": "Nest events",
             "frames": "Frames",
             "cooldown": "Cooldown",
+            "backup_camera": "Backup camera",
             "instructions": "Extra instructions",
             "snapshot_delay": "First snapshot delay",
             "snapshot_interval": "Pause between snapshots",
@@ -110,6 +113,7 @@
             "nest_events": "For Nest cameras: which events to describe.",
             "frames": "Number of frames sent to the AI.",
             "cooldown": "Ignore new triggers from this camera for this long after one starts. When the AI finds nothing and no event is kept, the camera waits at most 10 seconds after that look.",
+            "backup_camera": "Another camera that sees the same place. When this camera's clip or snapshots can't be had, such as a Nest ring whose clip never arrives, its snapshots are described instead.",
             "instructions": "Added to requests for this camera only.",
             "snapshot_delay": "Snapshots only. Defaults to 0 seconds.",
             "snapshot_interval": "Snapshots only. Defaults to 1 second.",
@@ -121,7 +125,8 @@
         }
       },
       "error": {
-        "already_configured": "This camera is already added."
+        "already_configured": "This camera is already added.",
+        "same_camera": "The backup camera must be another camera."
       },
       "abort": {
         "reconfigure_successful": "The camera was changed."

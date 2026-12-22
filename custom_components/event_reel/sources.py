@@ -14,10 +14,11 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
-from .analyzer import Analyzer, Job
+from .analyzer import Analyzer, Job, camera_name
 from .const import (
     CONF_AI_KEY_FRAME,
     CONF_AI_TASK_ENTITY,
+    CONF_BACKUP_CAMERA,
     CONF_CAMERA,
     CONF_COOLDOWN,
     CONF_FAILED_ANALYSIS_COOLDOWN,
@@ -82,7 +83,7 @@ class CameraSource:
         self.hass = hass
         self.analyzer = analyzer
         self.camera: str = data[CONF_CAMERA]
-        self.name: str = data.get(CONF_NAME) or self._friendly_name()
+        self.name: str = data.get(CONF_NAME) or camera_name(hass, self.camera)
         self.triggers: list[str] = list(data.get(CONF_TRIGGERS) or [])
         self.nest_events: list[str] = list(data.get(CONF_NEST_EVENTS, DEFAULT_NEST_EVENTS))
         self.ai_task_entity: str | None = data.get(CONF_AI_TASK_ENTITY) or None
@@ -94,14 +95,9 @@ class CameraSource:
         self.frames = int(data.get(CONF_FRAMES, DEFAULT_FRAMES))
         self.cooldown = float(data.get(CONF_COOLDOWN, DEFAULT_COOLDOWN))
         self.instructions: str | None = data.get(CONF_INSTRUCTIONS) or None
+        self.backup_camera: str | None = data.get(CONF_BACKUP_CAMERA) or None
         self.nest_device: str | None = None
         self._unsubs: list[Callable[[], None]] = []
-
-    def _friendly_name(self) -> str:
-        state = self.hass.states.get(self.camera)
-        if state and (name := state.attributes.get("friendly_name")):
-            return str(name)
-        return self.camera.split(".", 1)[-1].replace("_", " ").capitalize()
 
     @callback
     def async_start(self) -> None:
@@ -135,6 +131,7 @@ class CameraSource:
             no_activity_cooldown=self.no_activity_cooldown,
             failed_analysis_cooldown=self.failed_analysis_cooldown,
             instructions=self.instructions,
+            backup_camera=self.backup_camera,
             **kwargs,
         )
 

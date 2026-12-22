@@ -64,6 +64,7 @@
             "nest_events": "Nest-hendelser",
             "frames": "Bilder",
             "cooldown": "Pause",
+            "backup_camera": "Reservekamera",
             "instructions": "Ekstra instruksjoner",
             "snapshot_delay": "Ventetid før første bilde",
             "snapshot_interval": "Pause mellom bilder",
@@ -78,6 +79,7 @@
             "nest_events": "For Nest-kameraer: hvilke hendelser som skal beskrives.",
             "frames": "Antall bilder som sendes til AI-en.",
             "cooldown": "Overse nye utløsere fra dette kameraet så lenge etter at én starter. Når AI-en ikke ser noe og ingen hendelse beholdes, venter kameraet høyst 10 sekunder etterpå.",
+            "backup_camera": "Et annet kamera som ser det samme stedet. Når klippet eller stillbildene fra dette kameraet ikke kan hentes, for eksempel en Nest-ringing der klippet aldri kommer, beskrives stillbilder fra det i stedet.",
             "instructions": "Legges bare til i forespørsler for dette kameraet.",
             "snapshot_delay": "Kun øyeblikksbilder. Standard er 0 sekunder.",
             "snapshot_interval": "Kun øyeblikksbilder. Standard er 1 sekund.",
@@ -96,6 +98,7 @@
             "nest_events": "Nest-hendelser",
             "frames": "Bilder",
             "cooldown": "Pause",
+            "backup_camera": "Reservekamera",
             "instructions": "Ekstra instruksjoner",
             "snapshot_delay": "Ventetid før første bilde",
             "snapshot_interval": "Pause mellom bilder",
@@ -110,6 +113,7 @@
             "nest_events": "For Nest-kameraer: hvilke hendelser som skal beskrives.",
             "frames": "Antall bilder som sendes til AI-en.",
             "cooldown": "Overse nye utløsere fra dette kameraet så lenge etter at én starter. Når AI-en ikke ser noe og ingen hendelse beholdes, venter kameraet høyst 10 sekunder etterpå.",
+            "backup_camera": "Et annet kamera som ser det samme stedet. Når klippet eller stillbildene fra dette kameraet ikke kan hentes, for eksempel en Nest-ringing der klippet aldri kommer, beskrives stillbilder fra det i stedet.",
             "instructions": "Legges bare til i forespørsler for dette kameraet.",
             "snapshot_delay": "Kun øyeblikksbilder. Standard er 0 sekunder.",
             "snapshot_interval": "Kun øyeblikksbilder. Standard er 1 sekund.",
@@ -121,7 +125,8 @@
         }
       },
       "error": {
-        "already_configured": "Dette kameraet er allerede lagt til."
+        "already_configured": "Dette kameraet er allerede lagt til.",
+        "same_camera": "Reservekameraet må være et annet kamera."
       },
       "abort": {
         "reconfigure_successful": "Kameraet ble endret."
