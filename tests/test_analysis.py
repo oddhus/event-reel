@@ -1233,6 +1233,189 @@ async def test_nest_clip_that_is_late_is_fetched_again(
     assert event["analysis"] == "ok"
 
 
+BACKUP = "camera.porch"
+
+
+@pytest.fixture
+def no_media_wait() -> Any:
+    with patch("custom_components.event_reel.analyzer.MEDIA_RETRY_DELAYS", (0, 0, 0)):
+        yield
+
+
+async def test_a_ring_whose_clip_never_arrives_is_described_from_the_backup_camera(
+    hass: HomeAssistant,
+    set_up: SetUp,
+    fake_ai: FakeAI,
+    snapshot: AsyncMock,
+    no_media_wait: None,
+    media_dir: Path,
+) -> None:
+    """Nest sometimes sends a ring whose clip it never stores: every fetch is a 404."""
+    hass.states.async_set(BACKUP, "idle", {"friendly_name": "Porch"})
+    device_id = _nest_camera(hass)
+    fetch = AsyncMock(side_effect=MediaNotReady("Not found"))
+    with patch("custom_components.event_reel.analyzer.Analyzer._fetch", fetch):
+        entry = await set_up(
+            cameras=[camera_subentry("camera.doorbell", name="Doorbell", backup_camera=BACKUP)]
+        )
+        hass.bus.async_fire("nest_event", _nest_event(device_id, "doorbell_chime", "T1"))
+        await hass.async_block_till_done()
+        (event,) = await _events(hass, entry)
+
+    assert fetch.await_count == 4  # the clip was asked for until the retries ran out
+    assert [c.args[1] for c in snapshot.await_args_list] == [BACKUP] * 3
+    # The AI is told which camera it looks through.
+    (call,) = fake_ai.calls
+    assert 'from the camera "Porch"' in call["instructions"]
+    assert fake_ai.attachments[0] == [b"jpeg:snapshot-bytes"] * 3
+    # The event is still the doorbell's ring, now with a description and a picture.
+    assert event["camera"] == "camera.doorbell"
+    assert event["category"] == "doorbell"
+    assert event["source"] == "nest"
+    assert event["nest"]["event_token"] == "T1"
+    assert event["analysis"] == "ok"
+    assert event["title"] == "Person rings the bell"
+    assert await _file(hass, event["key_frame"]) == b"jpeg:snapshot-bytes"
+    assert [p.name for p in media_dir.rglob("*.jpg")] == [f"{event['id']}.jpg"]
+
+
+async def test_the_clip_is_described_when_it_arrives_and_the_backup_is_not(
+    hass: HomeAssistant,
+    set_up: SetUp,
+    fake_ai: FakeAI,
+    snapshot: AsyncMock,
+    media_dir: Path,
+) -> None:
+    device_id = _nest_camera(hass)
+    with patch(
+        "custom_components.event_reel.analyzer.Analyzer._fetch", AsyncMock(return_value=b"mp4")
+    ):
+        entry = await set_up(cameras=[camera_subentry("camera.doorbell", backup_camera=BACKUP)])
+        hass.bus.async_fire("nest_event", _nest_event(device_id, "camera_person", "T1"))
+        await hass.async_block_till_done()
+        (event,) = await _events(hass, entry)
+
+    assert fake_ai.attachments[0] == [b"frame at 0.5 s", b"frame at 2.0 s", b"frame at 3.0 s"]
+    assert 'from the camera "Doorbell"' in fake_ai.calls[0]["instructions"]
+    assert await _file(hass, event["key_frame"]) == b"frame at 2.0 s"
+    # The backup's snapshots, unused, are cleaned up with the rest.
+    assert [p.name for p in media_dir.rglob("*.jpg")] == [f"{event['id']}.jpg"]
+
+
+async def test_the_backup_snapshots_are_taken_at_the_event(
+    hass: HomeAssistant, set_up: SetUp, fake_ai: FakeAI, snapshot: AsyncMock
+) -> None:
+    """Waiting for the clip to give up takes a while; the visitor may have left by then."""
+    device_id = _nest_camera(hass)
+    clip_answered = asyncio.Event()
+
+    async def late_404(self: Any, url: str) -> bytes:
+        await clip_answered.wait()
+        raise MediaNotReady("Not found")
+
+    with (
+        patch("custom_components.event_reel.analyzer.Analyzer._fetch", late_404),
+        patch("custom_components.event_reel.analyzer.MEDIA_RETRY_DELAYS", ()),
+    ):
+        entry = await set_up(cameras=[camera_subentry("camera.doorbell", backup_camera=BACKUP)])
+        hass.bus.async_fire("nest_event", _nest_event(device_id, "doorbell_chime", "T1"))
+        await wait_until(lambda: snapshot.await_count == 3)
+        assert fake_ai.calls == []
+        clip_answered.set()
+        (event,) = await _events(hass, entry)
+    assert event["analysis"] == "ok"
+    assert snapshot.await_count == 3
+
+
+async def test_a_ring_without_clip_or_backup_snapshots_is_kept_without_text(
+    hass: HomeAssistant,
+    set_up: SetUp,
+    fake_ai: FakeAI,
+    no_media_wait: None,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    device_id = _nest_camera(hass)
+    with (
+        patch(
+            "custom_components.event_reel.analyzer.Analyzer._fetch",
+            AsyncMock(side_effect=MediaNotReady("Not found")),
+        ),
+        patch(
+            "custom_components.event_reel.frames.camera.async_get_image",
+            AsyncMock(side_effect=HomeAssistantError("Camera is offline")),
+        ),
+    ):
+        entry = await set_up(cameras=[camera_subentry("camera.doorbell", backup_camera=BACKUP)])
+        hass.bus.async_fire("nest_event", _nest_event(device_id, "doorbell_chime", "T1"))
+        await hass.async_block_till_done()
+        (event,) = await _events(hass, entry)
+    assert event["analysis"] == "failed"
+    assert event["category"] == "doorbell"
+    assert event["key_frame"] is None
+    assert fake_ai.calls == []
+    assert "Camera is offline" in caplog.text
+
+
+async def test_an_event_without_media_is_described_from_the_backup_camera(
+    hass: HomeAssistant, set_up: SetUp, fake_ai: FakeAI, snapshot: AsyncMock
+) -> None:
+    device_id = _nest_camera(hass)
+    nest_event = _nest_event(device_id, "doorbell_chime", "T1")
+    del nest_event["attachment"]
+    entry = await set_up(cameras=[camera_subentry("camera.doorbell", backup_camera=BACKUP)])
+    hass.bus.async_fire("nest_event", nest_event)
+    await hass.async_block_till_done()
+    (event,) = await _events(hass, entry)
+
+    assert [c.args[1] for c in snapshot.await_args_list] == [BACKUP] * 3
+    assert fake_ai.attachments[0] == [b"jpeg:snapshot-bytes"] * 3
+    assert event["analysis"] == "ok"
+    assert event["camera"] == "camera.doorbell"
+
+
+async def test_an_offline_camera_is_described_from_its_backup_at_the_same_pace(
+    hass: HomeAssistant, set_up: SetUp, fake_ai: FakeAI
+) -> None:
+    """The first snapshot delay and the pause between snapshots count for both cameras."""
+    pauses: dict[str, list[float]] = {CAMERA: [], BACKUP: []}
+
+    async def sleep(seconds: float) -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        pauses[task.get_name().split()[-1]].append(seconds)
+
+    async def image(_hass: HomeAssistant, entity_id: str) -> Image:
+        if entity_id == CAMERA:
+            raise HomeAssistantError("Camera is offline")
+        return Image("image/jpeg", b"porch")
+
+    entry = await set_up(
+        cameras=[
+            camera_subentry(
+                CAMERA,
+                triggers=[TRIGGER],
+                backup_camera=BACKUP,
+                snapshot_delay=0.4,
+                snapshot_interval=1.5,
+            )
+        ]
+    )
+    with (
+        patch("custom_components.event_reel.frames.camera.async_get_image", image),
+        patch(
+            "custom_components.event_reel.frames.asyncio",
+            SimpleNamespace(sleep=sleep, get_running_loop=asyncio.get_running_loop),
+        ),
+    ):
+        await _trigger(hass)
+        (event,) = await _events(hass, entry)
+
+    assert pauses == {CAMERA: [0.4], BACKUP: [0.4, 1.5, 1.5]}
+    assert fake_ai.attachments[0] == [b"jpeg:porch"] * 3
+    assert event["camera"] == CAMERA
+    assert event["analysis"] == "ok"
+
+
 @pytest.mark.parametrize("pick", [False, True])
 async def test_structure_passes_the_ai_task_service_schema(
     hass: HomeAssistant, set_up: SetUp, pick: bool

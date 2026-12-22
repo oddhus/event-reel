@@ -26,6 +26,7 @@ CONF_TRIGGERS: Final = "triggers"
 CONF_NEST_EVENTS: Final = "nest_events"
 CONF_FRAMES: Final = "frames"
 CONF_COOLDOWN: Final = "cooldown"
+CONF_BACKUP_CAMERA: Final = "backup_camera"
 
 DEFAULT_RETENTION_DAYS: Final = 30
 DEFAULT_FRAMES: Final = 3

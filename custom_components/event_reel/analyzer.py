@@ -144,6 +144,14 @@ class MediaNotReady(HomeAssistantError):
     """The media isn't available yet (404)."""
 
 
+def camera_name(hass: HomeAssistant, entity_id: str) -> str:
+    """A camera's friendly name, or one made from its entity id."""
+    state = hass.states.get(entity_id)
+    if state and (name := state.attributes.get("friendly_name")):
+        return str(name)
+    return entity_id.split(".", 1)[-1].replace("_", " ").capitalize()
+
+
 @dataclass(slots=True)
 class Job:
     """One thing to describe."""
@@ -166,6 +174,9 @@ class Job:
     no_activity_cooldown: float | None = None
     failed_analysis_cooldown: float | None = None
     submitted_at: float = 0
+    # Another camera whose snapshots are described when `camera`'s own frames can't be had,
+    # such as a Nest event whose clip never arrives.
+    backup_camera: str | None = None
     nest: dict[str, Any] | None = None
     trigger: str | None = None
     # Keep the event even when the AI sees nothing (a doorbell ring is worth showing).
@@ -175,6 +186,8 @@ class Job:
     # Snapshots are taken when the job is submitted, not when the worker gets to it.
     workdir: Path | None = None
     capture: asyncio.Task[list[Path]] | None = None
+    # The backup camera's snapshots, taken at the same time and used only if needed.
+    backup_capture: asyncio.Task[list[Path]] | None = None
     # Its outcome is decided: a ring that comes now can no longer join it.
     finished: bool = False
 
@@ -237,11 +250,12 @@ class Analyzer:
             job = self._queue.get_nowait()
             self._queue.task_done()
             _discard(job.capture)
+            _discard(job.backup_capture)
             _fail(job, HomeAssistantError("Event Reel stopped before the analysis ran"))
             waiting.append(job)
         # Their snapshots may already be on disk: let the captures stop, then remove them.
         await asyncio.gather(
-            *(job.capture for job in waiting if job.capture), return_exceptions=True
+            *(task for job in waiting for task in _captures(job)), return_exceptions=True
         )
         for job in waiting:
             if job.workdir:
@@ -278,11 +292,18 @@ class Analyzer:
             _LOGGER.warning("Too many waiting analyses; skipped one for %s", job.camera_name)
             return False
         if job.snapshot and job.camera:
-            job.workdir = self._new_workdir()
-            job.capture = self.hass.async_create_background_task(
-                self._capture(job, job.workdir), f"event_reel snapshots {job.camera}"
-            )
+            job.workdir = job.workdir or self._new_workdir()
+            job.capture = self._start_capture(job, job.camera, job.workdir)
+        if job.backup_camera:
+            job.workdir = job.workdir or self._new_workdir()
+            job.backup_capture = self._start_capture(job, job.backup_camera, job.workdir / "backup")
         return True
+
+    @callback
+    def _start_capture(self, job: Job, camera: str, workdir: Path) -> asyncio.Task[list[Path]]:
+        return self.hass.async_create_background_task(
+            self._capture(job, camera, workdir), f"event_reel snapshots {camera}"
+        )
 
     @property
     def ai_failures(self) -> int:
@@ -394,18 +415,14 @@ class Analyzer:
             await self.hass.async_add_executor_job(
                 lambda: workdir.mkdir(parents=True, exist_ok=True)
             )
-            frames: list[Path] = []
-            try:
-                frames = await self._frames(job, workdir)
-            except FRAME_ERRORS as err:
-                _LOGGER.warning("No frames for %s: %s", job.camera_name, err)
+            frames, seen_by = await self._frames_or_backup(job, workdir)
 
             answer = None
             entity = job.ai_task_entity or self.settings.ai_task_entity
             if frames:
                 stats = self._stats.setdefault(entity, TaskStats())
                 started = time.monotonic()
-                answer = await self._describe(job, frames, workdir, entity, stats)
+                answer = await self._describe(job, frames, seen_by, entity, stats)
                 stats.jobs += 1
                 stats.elapsed += time.monotonic() - started
                 if answer is not None:
@@ -426,7 +443,47 @@ class Analyzer:
             # Whatever happened, a ring during the cleanup must not join this job.
             job.finished = True
             _discard(job.capture)
+            _discard(job.backup_capture)
+            # A backup capture that wasn't needed may still be writing its snapshots.
+            await asyncio.gather(*_captures(job), return_exceptions=True)
             await self.hass.async_add_executor_job(shutil.rmtree, workdir, True)
+
+    async def _frames_or_backup(self, job: Job, workdir: Path) -> tuple[list[Path], str]:
+        """The job's frames and the name of the camera they show.
+
+        When the camera's own frames can't be had, such as a Nest clip that never arrives,
+        the backup camera's snapshots are used instead. None at all: an empty list.
+        """
+        try:
+            frames = await self._frames(job, workdir)
+            if frames or job.backup_capture is None:
+                return frames, job.camera_name
+            # Such as a Nest event that names no clip or picture.
+            raise HomeAssistantError("The event has no media")
+        except FRAME_ERRORS as err:
+            if job.backup_capture is None:
+                _LOGGER.warning("No frames for %s: %s", job.camera_name, err)
+                return [], job.camera_name
+            assert job.backup_camera
+            backup_name = camera_name(self.hass, job.backup_camera)
+            try:
+                frames = await job.backup_capture
+            except FRAME_ERRORS as backup_err:
+                _LOGGER.warning(
+                    "No frames for %s: %s; nor from its backup camera %s: %s",
+                    job.camera_name,
+                    err,
+                    backup_name,
+                    backup_err,
+                )
+                return [], job.camera_name
+            _LOGGER.info(
+                "No frames for %s (%s); describing snapshots of %s instead",
+                job.camera_name,
+                err,
+                backup_name,
+            )
+            return frames, backup_name
 
     @callback
     def _end_cooldown(self, job: Job) -> None:
@@ -453,7 +510,7 @@ class Analyzer:
                 self._cooldown_until.pop(camera, None)
 
     async def _describe(
-        self, job: Job, frames: list[Path], workdir: Path, entity: str | None, stats: TaskStats
+        self, job: Job, frames: list[Path], seen_by: str, entity: str | None, stats: TaskStats
     ) -> Answer | None:
         """The AI's answer, asking once more after an error. None when it gave none.
 
@@ -470,7 +527,7 @@ class Analyzer:
             started = time.monotonic()
             try:
                 async with asyncio.timeout(AI_TIMEOUT) as deadline:
-                    data = await self._ask(job, frames, workdir, entity)
+                    data = await self._ask(job, frames, seen_by, entity)
                 _LOGGER.debug(
                     "Answer for %s %s from %s frames: %s",
                     job.camera_name,
@@ -572,14 +629,14 @@ class Analyzer:
             translation_placeholders=placeholders,
         )
 
-    async def _capture(self, job: Job, workdir: Path) -> list[Path]:
-        assert job.camera
+    async def _capture(self, job: Job, camera: str, workdir: Path) -> list[Path]:
+        """Snapshots of `camera`: the job's own camera or its backup, at the same pace."""
         await self.hass.async_add_executor_job(lambda: workdir.mkdir(parents=True, exist_ok=True))
         binary = get_ffmpeg_manager(self.hass).binary
         return await frames_from_camera(
             self.hass,
             binary,
-            job.camera,
+            camera,
             job.frames,
             workdir,
             delay=job.snapshot_delay,
@@ -669,13 +726,13 @@ class Analyzer:
                 host = f"[{host}]"
         return f"{'https' if api.use_ssl else 'http'}://{host}:{api.port}"
 
-    async def _ask(self, job: Job, frames: list[Path], workdir: Path, entity: str | None) -> Any:
+    async def _ask(self, job: Job, frames: list[Path], seen_by: str, entity: str | None) -> Any:
+        """Ask the AI about `frames`, which show the camera named `seen_by`."""
         extra = [t for t in (self.settings.instructions, job.instructions) if t]
-        work_rel = workdir.relative_to(self.store.media.root).as_posix()
         data: dict[str, Any] = {
             "task_name": f"Event Reel: {job.camera_name}",
             "instructions": build_instructions(
-                camera_name=job.camera_name,
+                camera_name=seen_by,
                 frame_count=len(frames),
                 language=self.settings.language,
                 labels=job.labels,
@@ -685,7 +742,9 @@ class Analyzer:
             "structure": answer_structure(len(frames), job.ai_key_frame),
             "attachments": [
                 {
-                    "media_content_id": self.store.media.media_id(f"{work_rel}/{frame.name}"),
+                    "media_content_id": self.store.media.media_id(
+                        frame.relative_to(self.store.media.root).as_posix()
+                    ),
                     "media_content_type": "image/jpeg",
                 }
                 for frame in frames
@@ -757,13 +816,17 @@ class Analyzer:
     def _analysis(job: Job, answer: Answer | None) -> str:
         if answer is not None:
             return ANALYSIS_OK
-        has_media = bool(job.video or job.image or job.snapshot)
+        has_media = bool(job.video or job.image or job.snapshot or job.backup_camera)
         return ANALYSIS_FAILED if has_media else ANALYSIS_NONE
 
 
 def _fail(job: Job, err: BaseException) -> None:
     if job.result and not job.result.done():
         job.result.set_exception(err)
+
+
+def _captures(job: Job) -> list[asyncio.Task[list[Path]]]:
+    return [task for task in (job.capture, job.backup_capture) if task is not None]
 
 
 def _discard(task: asyncio.Task[Any] | None) -> None:

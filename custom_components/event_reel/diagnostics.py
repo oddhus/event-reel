@@ -20,6 +20,7 @@ from . import EventReelConfigEntry
 from .const import (
     CONF_AI_KEY_FRAME,
     CONF_AI_TASK_ENTITY,
+    CONF_BACKUP_CAMERA,
     CONF_CAMERA,
     CONF_COOLDOWN,
     CONF_FAILED_ANALYSIS_COOLDOWN,
@@ -61,6 +62,7 @@ SAFE_CAMERA_DATA = {
     CONF_SNAPSHOT_INTERVAL,
     CONF_NO_ACTIVITY_COOLDOWN,
     CONF_FAILED_ANALYSIS_COOLDOWN,
+    CONF_BACKUP_CAMERA,
 }
 # What Event Reel itself writes in an event's category and labels. Anything else came from
 # `add_event` and can be any text.

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A camera can have a backup camera that sees the same place. Its snapshots are taken at
+  the same moment and described when the camera's own frames can't be had, such as a Nest
+  doorbell ring whose clip Nest never stores. Such a ring was kept without a description or
+  a picture before (README, Setup).
+
 ## 0.3.0 - 2026-12-13
 
 - Select an AI Task per camera and optionally let it choose the clearest key frame.
